@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/* ── Design tokens ─────────────────────────────────────────────── */
+:root {
+  --bg: #07070a;
+  --bg-raised: #101016;
+  --fg: #f2efe9;
+  --fg-muted: #8d8a93;
+  --line: rgba(242, 239, 233, 0.12);
+
+  /* Accents shared by the concepts */
+  --violet: #7c5cff;
+  --cyan: #00e0ff;
+  --acid: #d4ff3a;
+  --hot: #ff3d2e;
+  --pink: #ff7ae0;
+  --sky: #5a8cff;
+
+  --gutter: clamp(16px, 4vw, 56px);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-raised: var(--bg-raised);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-line: var(--line);
+  --color-violet: var(--violet);
+  --color-cyan: var(--cyan);
+  --color-acid: var(--acid);
+  --color-hot: var(--hot);
+  --color-pink: var(--pink);
+  --color-sky: var(--sky);
+
+  --font-sans: var(--font-grotesk);
+  --font-mono: var(--font-mono);
+  --font-display: var(--font-anton);
+  --font-serif: var(--font-serif);
+  --font-round: var(--font-unbounded);
+}
+
+html {
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-grotesk), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--acid);
+  color: #000;
+}
+
+/* Hide the native cursor only where our custom cursor is active */
+html.has-custom-cursor,
+html.has-custom-cursor * {
+  cursor: none !important;
+}
+
+/* Lenis recommended styles */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+/* Brutalist grid backdrop used by the "grid" concept */
+.bg-grid {
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+
+/* Marquee */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.animate-marquee {
+  animation: marquee var(--marquee-duration, 30s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
