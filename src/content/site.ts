@@ -24,15 +24,34 @@ export type Role = {
 export type Social = { label: string; href: string; handle: string };
 
 export const site = {
-  name: "Your Name",
-  firstName: "Your",
-  lastName: "Name",
-  initials: "YN",
-  role: "Developer · Designer · Data tinkerer",
-  tagline: "I build things that live somewhere between code, pixels and data.",
+  name: "Arsh Arora",
+  firstName: "Arsh",
+  lastName: "Arora",
+  initials: "AA",
+  role: "Developer · Designer · Data tinkerer · Engineer",
+  tagline: "I build things that live somewhere between code, pixels, feelings and data.",
   location: "Somewhere, Earth",
-  availability: "Open to new projects",
-  email: "hello@example.com",
+  availability: "Open to new projects if they are cool, no negotiations",
+  email: "arora.arsh2006@gmail.com",
+
+  /**
+   * Particle portrait ("custom" concept).
+   * Put your photo in /public (e.g. /public/me.png) and set the path here.
+   * Best results: a cut-out PNG with a transparent background, or a photo on a dark, plain background.
+   * Leave as null to use the built-in placeholder silhouette.
+   */
+  portrait: null as string | null,
+
+  /**
+   * Your signature as SVG path data, drawn stroke by stroke behind the portrait.
+   * To use your own: sign on paper or an iPad, trace or vectorise it (Figma, Illustrator, any SVG tool),
+   * then paste each stroke's `d` attribute here. The coordinate space is a 1200 × 500 viewBox.
+   */
+  signature: [
+    "M30 420 C160 380 330 300 470 250 C520 232 540 200 520 150 C500 100 450 110 455 170 C462 260 520 330 560 300 C600 270 600 190 640 180 C680 170 690 260 730 270 C770 280 790 160 830 150 C870 140 880 240 920 230 C980 215 1050 120 1170 60",
+    "M300 40 C312 160 302 320 288 480",
+    "M110 470 C400 440 800 432 1110 372",
+  ],
 
   about: [
     "Placeholder bio. Two or three sentences about who you are, what you care about and the kind of problems you like chewing on.",

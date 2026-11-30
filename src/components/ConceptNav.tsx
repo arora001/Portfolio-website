@@ -7,6 +7,7 @@ const concepts = [
   { href: "/concepts/void", label: "Void" },
   { href: "/concepts/grid", label: "Grid" },
   { href: "/concepts/orbit", label: "Orbit" },
+  { href: "/concepts/custom", label: "Custom" },
 ];
 
 /** Floating switcher so the concepts can be compared quickly. Exploration-only. */

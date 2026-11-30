@@ -23,6 +23,14 @@ const concepts = [
     desc: "An interactive particle galaxy with an orbiting object for each section. Click a planet and the camera dives in. Draggable skills, tilting cards.",
     swatch: "radial-gradient(circle at 30% 30%,#ff7ae0,#5a8cff 55%,#c6ff3a)",
   },
+  {
+    href: "/concepts/custom",
+    name: "Custom",
+    lead: "Particle portrait",
+    desc: "Your portrait rebuilt from thousands of tiny pixel tiles that assemble on load, with your signature drawn behind it. The cursor pushes pixels away; scrolling bursts them into 3D.",
+    swatch:
+      "radial-gradient(circle at 55% 40%,#ffffff 0 6%,transparent 7%),repeating-linear-gradient(90deg,#0b0b0b 0 6px,transparent 6px 9px),repeating-linear-gradient(0deg,#5a7dff 0 6px,#7c5cff 6px 9px,#ffffff 9px 12px)",
+  },
 ];
 
 export default function Home() {
@@ -34,12 +42,12 @@ export default function Home() {
         </p>
         <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">Pick a direction.</h1>
         <p className="max-w-xl text-fg-muted">
-          Three concepts with the same placeholder content. Open each one, scroll it and play with it.
+          Four concepts with the same placeholder content. Open each one, scroll it and play with it.
           Then pick one or mix the parts you like.
         </p>
       </header>
 
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {concepts.map((c, i) => (
           <li key={c.href}>
             <Link
