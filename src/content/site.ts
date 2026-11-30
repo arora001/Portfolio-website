@@ -40,17 +40,28 @@ export const site = {
    * Best results: a cut-out PNG with a transparent background, or a photo on a dark, plain background.
    * Leave as null to use the built-in placeholder silhouette.
    */
-  portrait: null as string | null,
+  portrait: "/portrait.png" as string | null,
 
   /**
-   * Your signature as SVG path data, drawn stroke by stroke behind the portrait.
-   * To use your own: sign on paper or an iPad, trace or vectorise it (Figma, Illustrator, any SVG tool),
-   * then paste each stroke's `d` attribute here. The coordinate space is a 1200 × 500 viewBox.
+   * Your signature as SVG path data, one entry per pen stroke, drawn in this order behind the portrait.
+   * Traced by hand from your signed sample. `signatureViewBox` is the coordinate space the paths use.
    */
+  signatureViewBox: "130 40 860 560",
   signature: [
-    "M30 420 C160 380 330 300 470 250 C520 232 540 200 520 150 C500 100 450 110 455 170 C462 260 520 330 560 300 C600 270 600 190 640 180 C680 170 690 260 730 270 C770 280 790 160 830 150 C870 140 880 240 920 230 C980 215 1050 120 1170 60",
-    "M300 40 C312 160 302 320 288 480",
-    "M110 470 C400 440 800 432 1110 372",
+    // A: left loop, rising diagonal, right leg dropping into "Arora"
+    "M160 335 C160 400 162 470 172 505 C180 525 198 520 215 495 C255 425 290 330 330 245 C358 180 382 120 402 72 C398 160 388 260 375 350 C365 430 352 510 342 572 C360 530 385 470 408 415",
+    // r s h
+    "M455 300 C462 250 470 200 478 160 C486 140 505 135 522 148",
+    "M582 148 C562 158 566 184 584 195 C604 208 600 240 570 242",
+    "M652 95 C648 150 643 200 638 242",
+    "M712 55 C710 120 706 185 702 245 C712 200 735 160 760 168 C778 175 776 215 790 210",
+    // r o r a
+    "M400 420 C415 400 440 398 458 410",
+    "M520 445 C495 455 492 530 512 560 C530 580 560 550 558 500 C556 465 535 448 520 445",
+    "M565 455 C580 430 605 425 625 440",
+    "M700 450 C670 455 650 490 660 510 C672 525 700 505 712 470 C712 500 730 505 760 490 C790 475 820 455 848 445",
+    // the long flourish
+    "M152 380 C250 360 360 345 460 318 C600 282 760 230 960 142",
   ],
 
   about: [

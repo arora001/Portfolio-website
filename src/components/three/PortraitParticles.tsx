@@ -20,6 +20,10 @@ type Props = {
   reduced: boolean;
   /** Tall wrapper element; scroll progress through it drives the burst. */
   scrollTarget: React.RefObject<HTMLElement | null>;
+  /** Whether the intro veil has lifted and particle assembly can begin. */
+  ready?: boolean;
+  /** Called as soon as the image is loaded and geometry is built. */
+  onReady?: () => void;
 };
 
 type Built = {
@@ -31,6 +35,8 @@ type Built = {
 const PORTRAIT_H = 5.2; // world units
 const FOV = 35;
 const CAM_Z = 10;
+/** Speed at which uIntro advances per second. Higher = faster assembly. */
+const PARTICLE_SPEED = 0.65;
 
 const PALETTE = ["#ffffff", "#dfe6ff", "#5a7dff", "#7c5cff", "#2ec5ff", "#ff7ae0", "#ffd23f", "#1fd1a5", "#9aa3b5"].map(
   (c) => new THREE.Color(c),
@@ -134,45 +140,93 @@ function build(source: CanvasImageSource & { width: number; height: number }, co
   const color: number[] = [];
   const seed: number[] = [];
   const delay: number[] = [];
+  const isNoise: number[] = [];
   const tmp = new THREE.Color();
 
-  const push = (x: number, y: number, z: number, s: number, lum: number) => {
+  const photo = new THREE.Color();
+  const push = (
+    x: number,
+    y: number,
+    z: number,
+    s: number,
+    lum: number,
+    rgb?: [number, number, number],
+    noiseVal = 0,
+  ) => {
     target.push(x, y, z);
     scatter.push((rand() - 0.5) * 18, (rand() - 0.5) * 12, -6 + rand() * 10);
     const a = rand() * Math.PI * 2;
     const r = 2 + rand() * 6;
     explode.push(x * 1.6 + Math.cos(a) * r, y * 1.6 + Math.sin(a) * r, 2 + rand() * 8);
     size.push(s);
-    // Mostly the photo's own light, with a tint of "thumbnail" colour; dark tiles stay dark.
+    // Darken & enrich tones for a deeper, contrast-rich portrait
+    tmp.setRGB(lum * 0.75, lum * 0.75, lum * 0.75);
+    if (rgb) tmp.lerp(photo.setRGB(...rgb), 0.65);
     const pick = PALETTE[Math.floor(rand() * PALETTE.length)];
-    tmp.setRGB(lum, lum, lum).lerp(pick, 0.2 + rand() * 0.35).multiplyScalar(0.2 + lum * 1.05);
+    tmp.lerp(pick, 0.06 + rand() * 0.1).multiplyScalar(0.42 + lum * 0.52);
     color.push(tmp.r, tmp.g, tmp.b);
     seed.push(rand());
-    delay.push(0.1 + rand() * 0.6);
+    delay.push(0.08 + rand() * 0.55);
+    isNoise.push(noiseVal);
   };
 
-  for (let r = 0; r < rows; r++) {
+  // Pass 1: which cells belong to the subject?
+  // A cut-out PNG (has transparency) uses its alpha; an opaque photo falls back to "not too dark".
+  let masked = false;
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 230) {
+      masked = true;
+      break;
+    }
+  }
+  const cells: { col: number; row: number; lum: number; rgb: [number, number, number] }[] = [];
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const i = (r * cols + col) * 4;
+      const i = (row * cols + col) * 4;
       const alpha = data[i + 3] / 255;
-      const lum = ((0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255) * alpha;
-      if (lum < 0.07) continue;
-      const x = (col / cols - 0.5) * W + (rand() - 0.5) * cell * 0.15;
-      const y = (0.5 - r / rows) * H;
-      push(x, y, (rand() - 0.5) * 0.05, cell * (0.28 + 0.72 * Math.min(lum * 1.15, 1)), lum);
+      const rgb: [number, number, number] = [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255];
+      const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+      if (masked ? alpha < 0.45 : lum * alpha < 0.07) continue;
+      cells.push({ col, row, lum, rgb });
     }
   }
 
-  // A sparse scatter of stray pixels, denser close to the portrait.
-  const dust = Math.round(target.length / 3 / 40);
-  for (let k = 0; k < dust; k++) {
-    const spread = 0.6 + Math.pow(rand(), 2) * 1.8;
+  // Pass 2: stretch brightness across the subject so features read in tile size, whatever the exposure.
+  const sorted = cells.map((c) => c.lum).sort((a, b) => a - b);
+  const lo = sorted[Math.floor(sorted.length * 0.04)] ?? 0;
+  const hi = sorted[Math.floor(sorted.length * 0.97)] ?? 1;
+  for (const c of cells) {
+    const n = Math.pow(THREE.MathUtils.clamp((c.lum - lo) / Math.max(hi - lo, 1e-3), 0, 1), 0.85);
+    const x = (c.col / cols - 0.5) * W + (rand() - 0.5) * cell * 0.15;
+    const y = (0.5 - c.row / rows) * H;
+    // Dissolve toward the bottom and side edges of the image so a cropped photo never ends on a hard line.
+    const v = c.row / rows;
+    const h = Math.min(c.col, cols - 1 - c.col) / cols;
+    const fade = (1 - THREE.MathUtils.smoothstep(v, 0.68, 1)) * THREE.MathUtils.smoothstep(h, 0, 0.1);
+    if (rand() > fade * 1.15) continue;
     push(
-      (rand() - 0.5) * W * spread * 1.6,
-      (rand() - 0.5) * H * spread * 0.8,
-      (rand() - 0.5) * 2,
-      cell * (0.3 + rand() * 0.5),
-      0.25 + rand() * 0.6,
+      x,
+      y,
+      (rand() - 0.5) * 0.05,
+      cell * (0.48 + 0.78 * n) * (0.75 + 0.25 * fade),
+      n * (0.65 + 0.35 * fade),
+      c.rgb,
+      0.0,
+    );
+  }
+
+  // A scatter of stray noise pixels that float dynamically around the portrait
+  const dust = Math.round(target.length / 3 / 16);
+  for (let k = 0; k < dust; k++) {
+    const spread = 0.6 + Math.pow(rand(), 2) * 2.0;
+    push(
+      (rand() - 0.5) * W * spread * 2.0,
+      (rand() - 0.5) * H * spread * 1.2,
+      (rand() - 0.5) * 4,
+      cell * (0.45 + rand() * 0.65),
+      0.35 + rand() * 0.35,
+      undefined,
+      1.0,
     );
   }
 
@@ -184,6 +238,7 @@ function build(source: CanvasImageSource & { width: number; height: number }, co
   geo.setAttribute("aColor", new THREE.Float32BufferAttribute(color, 3));
   geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 1));
   geo.setAttribute("aDelay", new THREE.Float32BufferAttribute(delay, 1));
+  geo.setAttribute("aNoise", new THREE.Float32BufferAttribute(isNoise, 1));
   return { geo, width: W, height: H };
 }
 
@@ -201,6 +256,7 @@ attribute float aSize;
 attribute vec3 aColor;
 attribute float aSeed;
 attribute float aDelay;
+attribute float aNoise;
 varying vec3 vColor;
 varying float vSeed;
 varying float vAlpha;
@@ -208,11 +264,31 @@ varying float vAlpha;
 float ease(float t){ return t < 0.5 ? 4.0*t*t*t : 1.0 - pow(-2.0*t + 2.0, 3.0) / 2.0; }
 
 void main(){
-  float p = ease(clamp((uIntro - aDelay) / 0.9, 0.0, 1.0));
+  float p = ease(clamp((uIntro - aDelay) / 0.85, 0.0, 1.0));
   vec3 pos = mix(aScatter, position, p);
 
-  // Gentle shimmer so the portrait feels alive.
-  pos.xy += vec2(sin(uTime * 0.7 + aSeed * 40.0), cos(uTime * 0.6 + aSeed * 30.0)) * 0.006;
+  // Dynamic distortion waves on the portrait face tiles
+  float t = uTime * 1.35;
+  float waveX = sin(pos.y * 2.2 + t * 1.1 + aSeed * 6.28) * cos(pos.x * 1.8 + t * 0.7);
+  float waveY = cos(pos.x * 2.0 - t * 0.95 + aSeed * 4.14) * sin(pos.y * 1.6 + t * 0.85);
+  float waveZ = sin((pos.x + pos.y) * 2.5 + t * 1.3);
+  vec3 faceDistort = vec3(waveX * 0.042, waveY * 0.038, waveZ * 0.065);
+  vec3 microWobble = vec3(
+    sin(uTime * 2.5 + aSeed * 50.0),
+    cos(uTime * 2.1 + aSeed * 42.0),
+    sin(uTime * 1.8 + aSeed * 35.0)
+  ) * 0.015;
+
+  // Active floating 3D drift for noise and scatter particles
+  vec3 noiseDrift = vec3(
+    sin(uTime * 0.75 + aSeed * 30.0 + pos.y * 1.4) * 0.28 + cos(uTime * 0.4 + aSeed * 14.0) * 0.15,
+    cos(uTime * 0.7 + aSeed * 25.0 + pos.x * 1.4) * 0.28 + sin(uTime * 0.45 + aSeed * 18.0) * 0.15,
+    sin(uTime * 0.6 + aSeed * 20.0) * 0.32
+  );
+
+  // Combine continuous live motion for both face tiles and noise
+  vec3 liveMotion = mix(faceDistort + microWobble, noiseDrift, aNoise);
+  pos += liveMotion * (0.35 + 0.65 * p);
 
   // Cursor pushes tiles away and toward the camera.
   vec2 d = pos.xy - uMouse.xy;
@@ -226,11 +302,17 @@ void main(){
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = aSize * uScale / -mv.z * (1.0 + f * 0.8);
 
-  vColor = aColor * (1.0 + f * 0.6);
+  // Size modulation: noise particles also shimmer subtly in size
+  float sizePulse = mix(1.0, 1.0 + sin(uTime * 2.2 + aSeed * 20.0) * 0.22, aNoise);
+  gl_PointSize = aSize * uScale / -mv.z * (1.0 + f * 0.8) * sizePulse;
+
+  vColor = aColor * (1.0 + f * 0.4);
   vSeed = aSeed;
-  vAlpha = smoothstep(0.0, 0.25, uIntro) * (0.25 + 0.75 * p) * (1.0 - s * 0.4);
+
+  // Solid, reduced-transparency alpha curve: fully opaque when assembled
+  float alphaBase = mix(0.85 + 0.15 * p, 0.6 + 0.4 * sin(uTime * 1.4 + aSeed * 10.0), aNoise);
+  vAlpha = smoothstep(0.0, 0.1, uIntro) * alphaBase * (1.0 - s * 0.25);
 }`;
 
 const frag = /* glsl */ `
@@ -244,18 +326,24 @@ void main(){
   float h1 = hash(vSeed * 17.1);
   float h2 = hash(vSeed * 91.7);
   // Each tile is a tiny fake thumbnail.
-  if (h1 < 0.33)      c *= uv.y < 0.28 ? 1.35 : 0.85;                 // header bar
+  if (h1 < 0.33)      c *= uv.y < 0.28 ? 1.35 : 0.88;                 // header bar
   else if (h1 < 0.66) c = mix(c, c.bgr * 1.1, step(h2, uv.x));         // two-tone split
-  else                c *= 0.8 + 0.5 * smoothstep(0.45, 0.0, length(uv - 0.5)); // bright centre
+  else                c *= 0.85 + 0.45 * smoothstep(0.45, 0.0, length(uv - 0.5)); // bright centre
+
   // Thin dark edge so tiles read as separate pixels.
   vec2 e = min(uv, 1.0 - uv);
-  c *= mix(0.55, 1.0, step(0.08, min(e.x, e.y)));
-  gl_FragColor = vec4(c, vAlpha);
+  c *= mix(0.5, 1.0, step(0.08, min(e.x, e.y)));
+
+  // Darken and enrich depth: contrast-rich, deep tones
+  c = pow(c, vec3(1.15)) * 0.82;
+
+  // Reduced transparency: rich, solid opaque pixels
+  gl_FragColor = vec4(c, clamp(vAlpha * 1.35, 0.0, 1.0));
 }`;
 
 /* ── Scene ───────────────────────────────────────────────────── */
 
-function Portrait({ built, mobile, reduced, scrollTarget }: { built: Built } & Omit<Props, "src">) {
+function Portrait({ built, mobile, reduced, scrollTarget, ready = true }: { built: Built } & Omit<Props, "src">) {
   const points = useRef<THREE.Points>(null);
   const mat = useRef<THREE.ShaderMaterial>(null);
   const pointer = useRef(new THREE.Vector2(9, 9));
@@ -283,7 +371,9 @@ function Portrait({ built, mobile, reduced, scrollTarget }: { built: Built } & O
 
   useFrame((state, dt) => {
     const u = mat.current!.uniforms;
-    u.uIntro.value = reduced ? 2 : Math.min(u.uIntro.value + dt * 0.55, 2);
+    if (ready) {
+      u.uIntro.value = reduced ? 2 : Math.min(u.uIntro.value + dt * PARTICLE_SPEED, 2);
+    }
     if (!reduced) u.uTime.value += dt;
     u.uScale.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
 
@@ -323,7 +413,7 @@ function Portrait({ built, mobile, reduced, scrollTarget }: { built: Built } & O
   );
 }
 
-export default function PortraitParticles({ src, mobile, reduced, scrollTarget }: Props) {
+export default function PortraitParticles({ src, mobile, reduced, scrollTarget, ready = true, onReady }: Props) {
   const [built, setBuilt] = useState<Built | null>(null);
 
   useEffect(() => {
@@ -331,14 +421,15 @@ export default function PortraitParticles({ src, mobile, reduced, scrollTarget }
     let made: Built | null = null;
     loadSource(src).then((source) => {
       if (!alive) return;
-      made = build(source, mobile ? 72 : 120);
+      made = build(source, mobile ? 80 : 140);
       setBuilt(made);
+      onReady?.();
     });
     return () => {
       alive = false;
       made?.geo.dispose();
     };
-  }, [src, mobile]);
+  }, [src, mobile, onReady]);
 
   return (
     <Canvas
@@ -347,7 +438,15 @@ export default function PortraitParticles({ src, mobile, reduced, scrollTarget }
       gl={{ alpha: true, antialias: false }}
       style={{ pointerEvents: "none" }}
     >
-      {built && <Portrait built={built} mobile={mobile} reduced={reduced} scrollTarget={scrollTarget} />}
+      {built && (
+        <Portrait
+          built={built}
+          mobile={mobile}
+          reduced={reduced}
+          scrollTarget={scrollTarget}
+          ready={ready}
+        />
+      )}
     </Canvas>
   );
 }
