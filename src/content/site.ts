@@ -43,25 +43,19 @@ export const site = {
   portrait: "/portrait.png" as string | null,
 
   /**
-   * Your signature as SVG path data, one entry per pen stroke, drawn in this order behind the portrait.
-   * Traced by hand from your signed sample. `signatureViewBox` is the coordinate space the paths use.
+   * Your signature as SVG path data, one entry per pen stroke, drawn in the exact order from your handwriting video.
+   * Stroke order: 0) Capital "A", 1) Diagonal crossbar flourish, 2) Cursive "rsh", 3) Cursive "rora".
    */
-  signatureViewBox: "130 40 860 560",
+  signatureViewBox: "25 80 555 340",
   signature: [
-    // A: left loop, rising diagonal, right leg dropping into "Arora"
-    "M160 335 C160 400 162 470 172 505 C180 525 198 520 215 495 C255 425 290 330 330 245 C358 180 382 120 402 72 C398 160 388 260 375 350 C365 430 352 510 342 572 C360 530 385 470 408 415",
-    // r s h
-    "M455 300 C462 250 470 200 478 160 C486 140 505 135 522 148",
-    "M582 148 C562 158 566 184 584 195 C604 208 600 240 570 242",
-    "M652 95 C648 150 643 200 638 242",
-    "M712 55 C710 120 706 185 702 245 C712 200 735 160 760 168 C778 175 776 215 790 210",
-    // r o r a
-    "M400 420 C415 400 440 398 458 410",
-    "M520 445 C495 455 492 530 512 560 C530 580 560 550 558 500 C556 465 535 448 520 445",
-    "M565 455 C580 430 605 425 625 440",
-    "M700 450 C670 455 650 490 660 510 C672 525 700 505 712 470 C712 500 730 505 760 490 C790 475 820 455 848 445",
-    // the long flourish
-    "M152 380 C250 360 360 345 460 318 C600 282 760 230 960 142",
+    // 1. Capital A (bottom-left hook -> sharp apex -> descending right stem)
+    "M 46 312 C 49 329 58 350 67 349 C 79 347 90 276 99 222 C 108 170 117 126 124 100 C 125 98 126 99 128 108 C 144 182 160 276 180 404",
+    // 2. Diagonal crossbar flourish (left hook across A -> long sweeping arched tail to far right)
+    "M 40 315 C 90 286 175 240 275 197 C 378 154 496 118 562 118",
+    // 3. Cursive "rsh" (connected cursive r with teardrop loop -> cursive s -> tall arched h)
+    "M 196 240 C 204 212 210 184 213 166 C 213 156 206 153 201 159 C 197 166 198 177 207 177 C 218 175 228 163 235 151 C 234 168 234 188 246 190 C 262 190 274 164 287 128 C 284 127 283 143 295 156 C 304 168 294 191 278 191 C 268 190 269 178 280 174 C 296 168 309 140 314 96 C 322 93 326 105 317 126 C 315 148 314 168 313 182 C 315 162 324 143 333 144 C 341 145 344 157 350 156 C 357 155 363 144 368 134",
+    // 4. Cursive "rora" (starting at base of A: teardrop r -> looped o with belt -> r -> clean hollow a + tail)
+    "M 185 392 C 192 366 198 336 201 316 C 200 308 193 307 191 316 C 191 326 200 328 210 322 C 220 317 224 312 228 307 C 226 326 226 347 237 348 C 248 348 257 312 263 286 C 270 268 286 264 292 279 C 297 299 287 342 271 344 C 258 344 255 315 261 300 C 268 318 285 314 305 292 C 316 279 322 270 327 265 C 328 273 335 273 334 282 C 333 290 334 296 334 300 C 352 290 366 282 369 266 C 371 246 378 234 386 234 C 376 234 369 250 369 272 C 369 284 377 286 384 279 C 390 271 392 258 392 250 C 393 264 398 276 409 274 C 422 272 434 262 444 256",
   ],
 
   about: [

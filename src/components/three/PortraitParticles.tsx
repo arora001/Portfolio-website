@@ -152,12 +152,18 @@ function build(source: CanvasImageSource & { width: number; height: number }, co
     lum: number,
     rgb?: [number, number, number],
     noiseVal = 0,
+    customExplodeZ?: number,
   ) => {
     target.push(x, y, z);
     scatter.push((rand() - 0.5) * 18, (rand() - 0.5) * 12, -6 + rand() * 10);
     const a = rand() * Math.PI * 2;
-    const r = 2 + rand() * 6;
-    explode.push(x * 1.6 + Math.cos(a) * r, y * 1.6 + Math.sin(a) * r, 2 + rand() * 8);
+    const r = 2 + rand() * 8;
+    const ez = customExplodeZ ?? THREE.MathUtils.lerp(6, -34, Math.pow(rand(), 0.75));
+    explode.push(
+      x * 1.8 + Math.cos(a) * r * (1.0 + Math.abs(ez) * 0.08),
+      y * 1.8 + Math.sin(a) * r * (1.0 + Math.abs(ez) * 0.08),
+      ez,
+    );
     size.push(s);
     // Darken & enrich tones for a deeper, contrast-rich portrait
     tmp.setRGB(lum * 0.75, lum * 0.75, lum * 0.75);
@@ -215,18 +221,20 @@ function build(source: CanvasImageSource & { width: number; height: number }, co
     );
   }
 
-  // A scatter of stray noise pixels that float dynamically around the portrait
-  const dust = Math.round(target.length / 3 / 16);
+  // A scatter of stray noise pixels that float dynamically around the portrait and flight path
+  const dust = Math.round(target.length / 3 / 14);
   for (let k = 0; k < dust; k++) {
-    const spread = 0.6 + Math.pow(rand(), 2) * 2.0;
+    const spread = 0.6 + Math.pow(rand(), 2) * 2.5;
+    const dustZ = THREE.MathUtils.lerp(8, -36, rand());
     push(
-      (rand() - 0.5) * W * spread * 2.0,
-      (rand() - 0.5) * H * spread * 1.2,
+      (rand() - 0.5) * W * spread * 2.2,
+      (rand() - 0.5) * H * spread * 1.5,
       (rand() - 0.5) * 4,
       cell * (0.45 + rand() * 0.65),
       0.35 + rand() * 0.35,
       undefined,
       1.0,
+      dustZ,
     );
   }
 
@@ -290,15 +298,25 @@ void main(){
   vec3 liveMotion = mix(faceDistort + microWobble, noiseDrift, aNoise);
   pos += liveMotion * (0.35 + 0.65 * p);
 
-  // Cursor pushes tiles away and toward the camera.
-  vec2 d = pos.xy - uMouse.xy;
-  float f = smoothstep(0.9, 0.0, length(d)) * p;
-  pos.xy += normalize(d + 1e-4) * f * 0.35;
-  pos.z += f * 0.8;
-
   // Scroll bursts the portrait into 3D.
   float s = ease(clamp(uScroll, 0.0, 1.0));
-  pos = mix(pos, aExplode, s);
+
+  // Continuous 3D harmonic wave drift field for exploded particles — NEVER STOPS MOVING
+  vec3 burstDrift = vec3(
+    sin(uTime * 0.65 + aSeed * 42.0 + aExplode.y * 0.7) * 0.42 + cos(uTime * 0.3 + aSeed * 18.0) * 0.22,
+    cos(uTime * 0.55 + aSeed * 36.0 + aExplode.x * 0.7) * 0.42 + sin(uTime * 0.32 + aSeed * 22.0) * 0.22,
+    sin(uTime * 0.45 + aSeed * 28.0 + aExplode.z * 0.4) * 0.55
+  );
+  vec3 explodedPos = aExplode + burstDrift;
+
+  // Mix to exploded position while keeping continuous live motion!
+  pos = mix(pos, explodedPos, s);
+
+  // Cursor pushes tiles away and toward the camera.
+  vec2 d = pos.xy - uMouse.xy;
+  float f = smoothstep(1.1, 0.0, length(d));
+  pos.xy += normalize(d + 1e-4) * f * 0.35;
+  pos.z += f * 0.8;
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -310,9 +328,9 @@ void main(){
   vColor = aColor * (1.0 + f * 0.4);
   vSeed = aSeed;
 
-  // Solid, reduced-transparency alpha curve: fully opaque when assembled
+  // Solid, reduced-transparency alpha curve: fully opaque when assembled, stays present when exploded
   float alphaBase = mix(0.85 + 0.15 * p, 0.6 + 0.4 * sin(uTime * 1.4 + aSeed * 10.0), aNoise);
-  vAlpha = smoothstep(0.0, 0.1, uIntro) * alphaBase * (1.0 - s * 0.25);
+  vAlpha = smoothstep(0.0, 0.1, uIntro) * alphaBase * (1.0 - s * 0.15);
 }`;
 
 const frag = /* glsl */ `
@@ -341,9 +359,65 @@ void main(){
   gl_FragColor = vec4(c, clamp(vAlpha * 1.35, 0.0, 1.0));
 }`;
 
-/* ── Scene ───────────────────────────────────────────────────── */
+/* ── Camera Rig: Scroll drives flight through 3D particle cosmos ── */
 
-function Portrait({ built, mobile, reduced, scrollTarget, ready = true }: { built: Built } & Omit<Props, "src">) {
+function Rig({
+  scrollTarget,
+  mobile,
+  burstRef,
+}: {
+  scrollTarget: React.RefObject<HTMLElement | null>;
+  mobile: boolean;
+  burstRef: React.RefObject<number>;
+}) {
+  useFrame((state) => {
+    // 1. Hero burst progress
+    let burst = 0;
+    const el = scrollTarget.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const travel = Math.max(r.height - window.innerHeight, 1);
+      burst = THREE.MathUtils.clamp(-r.top / travel, 0, 1);
+    }
+    burstRef.current = burst;
+
+    // 2. Document scroll progress across the whole page
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const p = max > 0 ? THREE.MathUtils.clamp(window.scrollY / max, 0, 1) : 0;
+
+    // Flight through 3D space: stays at CAM_Z in hero, then flies through the particle tunnel
+    const flyProgress = THREE.MathUtils.smoothstep(p, 0.08, 0.92);
+    const targetZ = THREE.MathUtils.lerp(CAM_Z, -32, flyProgress);
+    const cam = state.camera;
+    cam.position.z = THREE.MathUtils.lerp(cam.position.z, targetZ, 0.08);
+
+    // Gentle parallax from cursor
+    cam.position.x = THREE.MathUtils.lerp(cam.position.x, state.pointer.x * (mobile ? 0.15 : 0.4), 0.05);
+    cam.position.y = THREE.MathUtils.lerp(
+      cam.position.y,
+      (mobile ? 0.35 : 0.25) + state.pointer.y * 0.2,
+      0.05,
+    );
+    cam.lookAt(cam.position.x * 0.4, cam.position.y * 0.4, cam.position.z - 10);
+  });
+  return null;
+}
+
+/* ── Portrait Scene ─────────────────────────────────────────── */
+
+function Portrait({
+  built,
+  mobile,
+  reduced,
+  burstRef,
+  ready = true,
+}: {
+  built: Built;
+  mobile: boolean;
+  reduced: boolean;
+  burstRef: React.RefObject<number>;
+  ready?: boolean;
+}) {
   const points = useRef<THREE.Points>(null);
   const mat = useRef<THREE.ShaderMaterial>(null);
   const pointer = useRef(new THREE.Vector2(9, 9));
@@ -376,14 +450,7 @@ function Portrait({ built, mobile, reduced, scrollTarget, ready = true }: { buil
     }
     if (!reduced) u.uTime.value += dt;
     u.uScale.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
-
-    // Burst progress: how far we've scrolled through the tall hero wrapper.
-    const el = scrollTarget.current;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      const travel = Math.max(r.height - window.innerHeight, 1);
-      u.uScroll.value = THREE.MathUtils.clamp(-r.top / travel, 0, 1);
-    }
+    u.uScroll.value = burstRef.current ?? 0;
 
     // Cursor position on the portrait plane (in the points' local space).
     const pts = points.current!;
@@ -413,8 +480,16 @@ function Portrait({ built, mobile, reduced, scrollTarget, ready = true }: { buil
   );
 }
 
-export default function PortraitParticles({ src, mobile, reduced, scrollTarget, ready = true, onReady }: Props) {
+export default function PortraitParticles({
+  src,
+  mobile,
+  reduced,
+  scrollTarget,
+  ready = true,
+  onReady,
+}: Props) {
   const [built, setBuilt] = useState<Built | null>(null);
+  const burstRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -433,17 +508,18 @@ export default function PortraitParticles({ src, mobile, reduced, scrollTarget, 
 
   return (
     <Canvas
-      camera={{ position: [0, 0, CAM_Z], fov: FOV }}
+      camera={{ position: [0, 0, CAM_Z], fov: FOV, near: 0.1, far: 80 }}
       dpr={mobile ? [1, 1.5] : [1, 2]}
       gl={{ alpha: true, antialias: false }}
       style={{ pointerEvents: "none" }}
     >
+      <Rig scrollTarget={scrollTarget} mobile={mobile} burstRef={burstRef} />
       {built && (
         <Portrait
           built={built}
           mobile={mobile}
           reduced={reduced}
-          scrollTarget={scrollTarget}
+          burstRef={burstRef}
           ready={ready}
         />
       )}
