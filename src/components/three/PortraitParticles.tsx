@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
+import { site } from "@/content/site";
+import { snoise3 } from "./glsl";
 import { rng } from "./rng";
 
 /*
@@ -10,7 +12,8 @@ import { rng } from "./rng";
  *  - Intro: tiles drift in from a scattered cloud and assemble the face.
  *  - Bright areas of the photo get bigger tiles, so the likeness comes from tile size, not colour.
  *  - Each tile is a tiny fake thumbnail (header bar / two-tone split / bright centre).
- *  - The cursor pushes tiles away; scrolling through the hero bursts them into 3D.
+ *  - Project shader panels seed directly as tiny pixels inside the portrait, then bloom out into
+ *    a 3D corridor opposite each project as you scroll into Selected Work.
  */
 
 type Props = {
@@ -18,8 +21,10 @@ type Props = {
   src: string | null;
   mobile: boolean;
   reduced: boolean;
-  /** Tall wrapper element; scroll progress through it drives the burst. */
+  /** Tall wrapper element; scroll progress through it drives the hero burst. */
   scrollTarget: React.RefObject<HTMLElement | null>;
+  /** Selected work section element; syncs 3D panel corridor alignment to each project. */
+  workTarget?: React.RefObject<HTMLElement | null>;
   /** Whether the intro veil has lifted and particle assembly can begin. */
   ready?: boolean;
   /** Called as soon as the image is loaded and geometry is built. */
@@ -30,11 +35,24 @@ type Built = {
   geo: THREE.BufferGeometry;
   width: number;
   height: number;
+  cellSize: number;
+  pixelSeeds: [number, number, number][];
+};
+
+type SceneSync = {
+  burst: number;
+  emerge: number;
+  intro: number;
+  fit: number;
+  portraitY: number;
 };
 
 const PORTRAIT_H = 5.2; // world units
 const FOV = 35;
 const CAM_Z = 10;
+const FIRST_PANEL_Z = -9.5;
+const PANEL_STEP_Z = 5.2;
+const VIEW_DIST = 6.2;
 /** Speed at which uIntro advances per second. Higher = faster assembly. */
 const PARTICLE_SPEED = 0.65;
 
@@ -221,6 +239,43 @@ function build(source: CanvasImageSource & { width: number; height: number }, co
     );
   }
 
+  // Record subject tile count before dust noise is appended so panel seeds snap to real portrait pixels.
+  const subjectCount = target.length / 3;
+  const projectCount = site.projects.length;
+  const anchorZones: [number, number][] = [
+    [0.16 * W, 0.06 * H],
+    [-0.16 * W, 0.08 * H],
+    [0.24 * W, -0.14 * H],
+    [-0.22 * W, -0.14 * H],
+  ];
+  const usedIndices = new Set<number>();
+  const pixelSeeds: [number, number, number][] = [];
+  for (let p = 0; p < projectCount; p++) {
+    const zone = anchorZones[p % anchorZones.length];
+    const extraRing = Math.floor(p / anchorZones.length);
+    const ax = zone[0] * (1 + extraRing * 0.25);
+    const ay = zone[1] - extraRing * 0.12 * H;
+
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let j = 0; j < subjectCount; j++) {
+      if (usedIndices.has(j)) continue;
+      const dx = target[j * 3] - ax;
+      const dy = target[j * 3 + 1] - ay;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDist) {
+        bestDist = d2;
+        bestIdx = j;
+      }
+    }
+    usedIndices.add(bestIdx);
+    pixelSeeds.push(
+      subjectCount > 0
+        ? [target[bestIdx * 3], target[bestIdx * 3 + 1], target[bestIdx * 3 + 2] + 0.04]
+        : [ax, ay, 0.04],
+    );
+  }
+
   // A scatter of stray noise pixels that float dynamically around the portrait and flight path
   const dust = Math.round(target.length / 3 / 14);
   for (let k = 0; k < dust; k++) {
@@ -247,7 +302,7 @@ function build(source: CanvasImageSource & { width: number; height: number }, co
   geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 1));
   geo.setAttribute("aDelay", new THREE.Float32BufferAttribute(delay, 1));
   geo.setAttribute("aNoise", new THREE.Float32BufferAttribute(isNoise, 1));
-  return { geo, width: W, height: H };
+  return { geo, width: W, height: H, cellSize: cell, pixelSeeds };
 }
 
 /* ── Shaders ─────────────────────────────────────────────────── */
@@ -359,37 +414,243 @@ void main(){
   gl_FragColor = vec4(c, clamp(vAlpha * 1.35, 0.0, 1.0));
 }`;
 
-/* ── Camera Rig: Scroll drives flight through 3D particle cosmos ── */
+/* ── Void-style Project Panels: emerge from image pixels ─────── */
+
+const panelVert = /* glsl */ `
+varying vec2 vUv;
+varying float vViewDist;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vViewDist = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const panelFrag = /* glsl */ `
+uniform float uTime;
+uniform float uIntro;
+uniform float uEmerge;
+uniform vec3 uA;
+uniform vec3 uB;
+varying vec2 vUv;
+varying float vViewDist;
+${snoise3}
+
+// Evaluate box SDF, glowing border, and interior mask for a single chromatic channel UV.
+vec3 evalChromaLayer(vec2 uv) {
+  vec2 q = abs(uv - 0.5) - 0.5;
+  float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  float inside = 1.0 - smoothstep(-0.003, 0.003, dist);
+  float quadEdgeFade = 1.0 - smoothstep(0.03, 0.075, max(q.x, q.y));
+  float border = exp(-abs(dist) * 200.0) * 0.9 + (1.0 - smoothstep(0.0, 0.011, abs(dist))) * 0.95;
+  float halo = exp(-max(dist, 0.0) * 55.0) * 0.24 * quadEdgeFade;
+  return vec3(inside, border, halo);
+}
+
+void main() {
+  // Expand UV space past [0,1] so chromatic borders & soft bloom halo never clip on the quad edge.
+  vec2 pUv = (vUv - 0.5) * 1.16 + 0.5;
+
+  // Chromatic aberration and rim flare grow cleanly as the tiny portrait pixel becomes a floating panel.
+  float ca = mix(0.002, 0.012, uEmerge);
+  float rimGain = mix(0.35, 1.0, uEmerge);
+  vec2 shift = vec2(ca, ca * 0.85);
+
+  vec3 lR = evalChromaLayer(pUv + shift);
+  vec3 lG = evalChromaLayer(pUv);
+  vec3 lB = evalChromaLayer(pUv - shift);
+
+  float nR = snoise(vec3((pUv + shift * 0.5) * 2.2, uTime * 0.15));
+  float nG = snoise(vec3(pUv * 2.2, uTime * 0.15));
+  float nB = snoise(vec3((pUv - shift * 0.5) * 2.2, uTime * 0.15));
+
+  float r = mix(uA.r, uB.r, smoothstep(-0.6, 0.8, nR + pUv.y - 0.5)) * lR.x * 0.85 + (lR.y + lR.z) * rimGain;
+  float g = mix(uA.g, uB.g, smoothstep(-0.6, 0.8, nG + pUv.y - 0.5)) * lG.x * 0.85 + (lG.y + lG.z) * rimGain;
+  float b = mix(uA.b, uB.b, smoothstep(-0.6, 0.8, nB + pUv.y - 0.5)) * lB.x * 0.85 + (lB.y + lB.z) * rimGain;
+
+  float bodyMask = max(lG.x, max(lR.x, lB.x) * 0.55);
+  float rimAlpha = clamp(max(max(lR.y + lR.z, lG.y + lG.z), lB.y + lB.z) * rimGain, 0.0, 1.0);
+  float baseAlpha = max(bodyMask * mix(0.88, 0.96, uEmerge), rimAlpha);
+
+  float introFade = smoothstep(0.15, 0.95, uIntro);
+  float distFade = 1.0 - smoothstep(14.0, 32.0, vViewDist);
+  float alpha = baseAlpha * introFade * mix(1.0, distFade, uEmerge);
+
+  if (alpha < 0.006) discard;
+  gl_FragColor = vec4(clamp(vec3(r, g, b), 0.0, 1.35), alpha);
+}`;
+
+function ProjectPanel({
+  index,
+  colors,
+  seedPos,
+  cellSize,
+  mobile,
+  reduced,
+  syncRef,
+}: {
+  index: number;
+  colors: [string, string];
+  seedPos: [number, number, number];
+  cellSize: number;
+  mobile: boolean;
+  reduced: boolean;
+  syncRef: React.RefObject<SceneSync>;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.ShaderMaterial>(null);
+  const emergeSmooth = useRef(0);
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: index * 10 },
+      uIntro: { value: 0 },
+      uEmerge: { value: 0 },
+      uA: { value: new THREE.Color(colors[0]) },
+      uB: { value: new THREE.Color(colors[1]) },
+    }),
+    [colors, index],
+  );
+
+  const side = index % 2 === 0 ? 1 : -1;
+  const targetZ = FIRST_PANEL_Z - index * PANEL_STEP_Z;
+
+  useFrame((state, dt) => {
+    const m = meshRef.current;
+    const mat = matRef.current;
+    if (!m || !mat) return;
+
+    const sync = syncRef.current;
+    if (!reduced) mat.uniforms.uTime.value += dt;
+    mat.uniforms.uIntro.value = sync.intro;
+
+    // Stagger each project's emergence out of the portrait pixels during the burst into #work
+    const staggerStart = index * 0.07;
+    const targetEmerge = THREE.MathUtils.smoothstep(sync.emerge, staggerStart, Math.min(staggerStart + 0.68, 1.0));
+    emergeSmooth.current = reduced ? targetEmerge : THREE.MathUtils.lerp(emergeSmooth.current, targetEmerge, 0.14);
+    const e = emergeSmooth.current;
+    const easedE = e * e * (3 - 2 * e);
+    mat.uniforms.uEmerge.value = easedE;
+
+    // Tiny pixel-sized starting frame embedded in the user's portrait
+    const seedX = seedPos[0] * sync.fit;
+    const seedY = seedPos[1] * sync.fit + sync.portraitY;
+    const seedZ = seedPos[2] * sync.fit + 0.04;
+    const seedScale = Math.max((cellSize * sync.fit * 2.1) / 2.54, 0.02);
+
+    // Void-style 3D station opposite the alternating text column
+    const fullScale = mobile ? 0.65 : 1.0;
+    const endX = side * (mobile ? 0.65 : 1.55);
+    const endY = Math.sin(state.clock.elapsedTime * 0.6 + index) * 0.14;
+
+    // Arc gently outward as it peels off from the portrait into the corridor
+    const arcX = Math.sin(easedE * Math.PI) * side * 0.38;
+    m.position.set(
+      THREE.MathUtils.lerp(seedX, endX, easedE) + arcX,
+      THREE.MathUtils.lerp(seedY, endY, easedE),
+      THREE.MathUtils.lerp(seedZ, targetZ, easedE),
+    );
+
+    const sc = THREE.MathUtils.lerp(seedScale, fullScale, Math.pow(easedE, 0.72));
+    m.scale.setScalar(sc);
+
+    // Panels stay flat as portrait pixels, then angle toward the camera down the Void corridor
+    const dz = THREE.MathUtils.clamp((state.camera.position.z - targetZ) / 9, 0, 1);
+    const targetRotY = side * THREE.MathUtils.lerp(-0.82, -0.18, 1 - dz);
+    m.rotation.y = THREE.MathUtils.lerp(0, targetRotY, easedE);
+  });
+
+  return (
+    <mesh
+      ref={meshRef}
+      frustumCulled={false}
+      scale={0.02}
+      position={[seedPos[0], seedPos[1] + (mobile ? 0.5 : 0.35), seedPos[2] + 0.04]}
+    >
+      <planeGeometry args={[2.95, 2.05]} />
+      <shaderMaterial
+        ref={matRef}
+        vertexShader={panelVert}
+        fragmentShader={panelFrag}
+        uniforms={uniforms}
+        transparent
+        depthWrite={false}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+/* ── Camera Rig: Scroll drives flight through portrait & work ── */
 
 function Rig({
   scrollTarget,
+  workTarget,
   mobile,
-  burstRef,
+  syncRef,
 }: {
   scrollTarget: React.RefObject<HTMLElement | null>;
+  workTarget?: React.RefObject<HTMLElement | null>;
   mobile: boolean;
-  burstRef: React.RefObject<number>;
+  syncRef: React.RefObject<SceneSync>;
 }) {
   useFrame((state) => {
+    const sy = window.scrollY;
+    const vh = window.innerHeight || 900;
+    const midY = vh * 0.5;
+
     // 1. Hero burst progress
     let burst = 0;
+    let heroTravel = vh;
     const el = scrollTarget.current;
     if (el) {
       const r = el.getBoundingClientRect();
-      const travel = Math.max(r.height - window.innerHeight, 1);
-      burst = THREE.MathUtils.clamp(-r.top / travel, 0, 1);
+      heroTravel = Math.max(r.height - vh, 1);
+      burst = THREE.MathUtils.clamp(-r.top / heroTravel, 0, 1);
     }
-    burstRef.current = burst;
+    syncRef.current.burst = burst;
 
-    // 2. Document scroll progress across the whole page
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    const p = max > 0 ? THREE.MathUtils.clamp(window.scrollY / max, 0, 1) : 0;
+    // 2. Align camera Z with #work project articles when workTarget is provided
+    const workEl = workTarget?.current;
+    const count = site.projects.length;
+    const lastPanelZ = FIRST_PANEL_Z - Math.max(count - 1, 0) * PANEL_STEP_Z;
+    let targetZ = CAM_Z;
+    let emerge = burst;
 
-    // Flight through 3D space: stays at CAM_Z in hero, then flies through the particle tunnel
-    const flyProgress = THREE.MathUtils.smoothstep(p, 0.08, 0.92);
-    const targetZ = THREE.MathUtils.lerp(CAM_Z, -32, flyProgress);
+    const firstArticle = workEl?.querySelector('[data-project-index="0"]');
+    const lastArticle = workEl?.querySelector(`[data-project-index="${Math.max(count - 1, 0)}"]`);
+
+    if (firstArticle && lastArticle) {
+      const r0 = firstArticle.getBoundingClientRect();
+      const rLast = lastArticle.getBoundingClientRect();
+      const syProj0 = Math.max(sy + (r0.top + r0.height * 0.5) - midY, heroTravel * 0.75);
+      const syProjLast = Math.max(sy + (rLast.top + rLast.height * 0.5) - midY, syProj0 + 1);
+      const maxScroll = Math.max(document.documentElement.scrollHeight - vh, syProjLast + 1);
+
+      emerge = THREE.MathUtils.clamp(sy / Math.max(syProj0 * 0.85, 1), 0, 1);
+
+      if (sy <= syProj0) {
+        const t = THREE.MathUtils.clamp(sy / Math.max(syProj0, 1), 0, 1);
+        const eased = t * t * (3 - 2 * t);
+        targetZ = THREE.MathUtils.lerp(CAM_Z, FIRST_PANEL_Z + VIEW_DIST, eased);
+      } else if (sy <= syProjLast) {
+        const t = THREE.MathUtils.clamp((sy - syProj0) / Math.max(syProjLast - syProj0, 1), 0, 1);
+        targetZ = THREE.MathUtils.lerp(FIRST_PANEL_Z + VIEW_DIST, lastPanelZ + VIEW_DIST, t);
+      } else {
+        const t = THREE.MathUtils.clamp((sy - syProjLast) / Math.max(maxScroll - syProjLast, 1), 0, 1);
+        targetZ = THREE.MathUtils.lerp(lastPanelZ + VIEW_DIST, Math.min(-34, lastPanelZ - 10), t);
+      }
+    } else {
+      const max = document.documentElement.scrollHeight - vh;
+      const p = max > 0 ? THREE.MathUtils.clamp(sy / max, 0, 1) : 0;
+      const flyProgress = THREE.MathUtils.smoothstep(p, 0.08, 0.92);
+      targetZ = THREE.MathUtils.lerp(CAM_Z, -32, flyProgress);
+      emerge = THREE.MathUtils.clamp(burst * 1.15, 0, 1);
+    }
+
+    syncRef.current.emerge = emerge;
+
     const cam = state.camera;
-    cam.position.z = THREE.MathUtils.lerp(cam.position.z, targetZ, 0.08);
+    cam.position.z = THREE.MathUtils.lerp(cam.position.z, targetZ, 0.09);
 
     // Gentle parallax from cursor
     cam.position.x = THREE.MathUtils.lerp(cam.position.x, state.pointer.x * (mobile ? 0.15 : 0.4), 0.05);
@@ -409,13 +670,13 @@ function Portrait({
   built,
   mobile,
   reduced,
-  burstRef,
+  syncRef,
   ready = true,
 }: {
   built: Built;
   mobile: boolean;
   reduced: boolean;
-  burstRef: React.RefObject<number>;
+  syncRef: React.RefObject<SceneSync>;
   ready?: boolean;
 }) {
   const points = useRef<THREE.Points>(null);
@@ -450,7 +711,7 @@ function Portrait({
     }
     if (!reduced) u.uTime.value += dt;
     u.uScale.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
-    u.uScroll.value = burstRef.current ?? 0;
+    u.uScroll.value = syncRef.current.burst;
 
     // Cursor position on the portrait plane (in the points' local space).
     const pts = points.current!;
@@ -462,8 +723,13 @@ function Portrait({
 
     // Fit the portrait to the viewport (narrow screens) and sit it slightly high.
     const fit = Math.min(1, (state.viewport.width * 0.95) / built.width, (state.viewport.height * 0.86) / built.height);
+    const py = mobile ? 0.5 : 0.35;
     pts.scale.setScalar(fit);
-    pts.position.y = mobile ? 0.5 : 0.35;
+    pts.position.y = py;
+
+    syncRef.current.intro = u.uIntro.value;
+    syncRef.current.fit = fit;
+    syncRef.current.portraitY = py;
   });
 
   return (
@@ -485,11 +751,18 @@ export default function PortraitParticles({
   mobile,
   reduced,
   scrollTarget,
+  workTarget,
   ready = true,
   onReady,
 }: Props) {
   const [built, setBuilt] = useState<Built | null>(null);
-  const burstRef = useRef(0);
+  const syncRef = useRef<SceneSync>({
+    burst: 0,
+    emerge: 0,
+    intro: 0,
+    fit: 1,
+    portraitY: mobile ? 0.5 : 0.35,
+  });
 
   useEffect(() => {
     let alive = true;
@@ -513,15 +786,29 @@ export default function PortraitParticles({
       gl={{ alpha: true, antialias: false }}
       style={{ pointerEvents: "none" }}
     >
-      <Rig scrollTarget={scrollTarget} mobile={mobile} burstRef={burstRef} />
+      <Rig scrollTarget={scrollTarget} workTarget={workTarget} mobile={mobile} syncRef={syncRef} />
       {built && (
-        <Portrait
-          built={built}
-          mobile={mobile}
-          reduced={reduced}
-          burstRef={burstRef}
-          ready={ready}
-        />
+        <>
+          <Portrait
+            built={built}
+            mobile={mobile}
+            reduced={reduced}
+            syncRef={syncRef}
+            ready={ready}
+          />
+          {site.projects.map((p, i) => (
+            <ProjectPanel
+              key={p.slug}
+              index={i}
+              colors={p.palette}
+              seedPos={built.pixelSeeds[i] ?? [0, 0, 0.04]}
+              cellSize={built.cellSize}
+              mobile={mobile}
+              reduced={reduced}
+              syncRef={syncRef}
+            />
+          ))}
+        </>
       )}
     </Canvas>
   );

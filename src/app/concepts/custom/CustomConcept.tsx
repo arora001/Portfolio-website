@@ -289,181 +289,7 @@ function Signature({ ready, reduced, mobile }: { ready: boolean; reduced: boolea
   );
 }
 
-/** Interactive particle image placeholder for each project */
-function ProjectVisualCard({
-  palette,
-  title,
-  kind,
-  index,
-}: {
-  palette: [string, string];
-  title: string;
-  kind: string;
-  index: number;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const mouseRef = useRef({ x: -1000, y: -1000 });
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let animId: number;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const resize = () => {
-      canvas.width = canvas.offsetWidth * dpr;
-      canvas.height = canvas.offsetHeight * dpr;
-    };
-    resize();
-
-    const cols = 22;
-    const rows = 14;
-    const cellW = canvas.width / cols;
-    const cellH = canvas.height / rows;
-
-    const tiles: {
-      origX: number;
-      origY: number;
-      w: number;
-      h: number;
-      color: string;
-      seed: number;
-      speed: number;
-      hasHeader: boolean;
-    }[] = [];
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const nx = c / cols - 0.5;
-        const ny = r / rows - 0.5;
-        const dist = Math.hypot(nx * 1.2, ny);
-        // Concentrate tiles organically like thumbnail preview pixels
-        if (Math.random() > 0.88 - dist * 0.45) continue;
-
-        const col = Math.random() < 0.55 ? palette[0] : palette[1];
-        tiles.push({
-          origX: c * cellW + cellW * 0.08,
-          origY: r * cellH + cellH * 0.08,
-          w: cellW * (0.65 + Math.random() * 0.3),
-          h: cellH * (0.65 + Math.random() * 0.3),
-          color: col,
-          seed: Math.random() * Math.PI * 2,
-          speed: 0.7 + Math.random() * 0.8,
-          hasHeader: Math.random() < 0.35,
-        });
-      }
-    }
-
-    let t = index * 2.5;
-    const render = () => {
-      t += 0.02;
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
-
-      // Ambient radial glow matching project palette
-      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, w * 0.65);
-      grad.addColorStop(0, `${palette[0]}22`);
-      grad.addColorStop(0.5, `${palette[1]}12`);
-      grad.addColorStop(1, "rgba(5, 5, 8, 0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      const mx = mouseRef.current.x * dpr;
-      const my = mouseRef.current.y * dpr;
-
-      for (const tile of tiles) {
-        // Fluid wave harmonic motion
-        const wx = Math.sin(t * tile.speed + tile.seed + tile.origY * 0.02) * (cellW * 0.22);
-        const wy = Math.cos(t * tile.speed * 0.85 + tile.seed + tile.origX * 0.02) * (cellH * 0.22);
-
-        let curX = tile.origX + wx;
-        let curY = tile.origY + wy;
-
-        // Interactive cursor push
-        const dx = curX + tile.w * 0.5 - mx;
-        const dy = curY + tile.h * 0.5 - my;
-        const dist = Math.hypot(dx, dy);
-        const radius = 110 * dpr;
-        if (dist < radius) {
-          const push = (1 - dist / radius) * 20 * dpr;
-          curX += (dx / (dist || 1)) * push;
-          curY += (dy / (dist || 1)) * push;
-        }
-
-        // Draw particle pixel tile
-        ctx.fillStyle = tile.color;
-        ctx.globalAlpha = 0.6 + Math.sin(t * 1.6 + tile.seed) * 0.25;
-        ctx.fillRect(curX, curY, tile.w, tile.h);
-
-        // Header bar thumbnail look (like portrait particles)
-        if (tile.hasHeader) {
-          ctx.fillStyle = "#ffffff";
-          ctx.globalAlpha = 0.35;
-          ctx.fillRect(curX, curY, tile.w, tile.h * 0.28);
-        }
-
-        // Thin dark edge
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.5)";
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = 0.7;
-        ctx.strokeRect(curX, curY, tile.w, tile.h);
-      }
-
-      ctx.globalAlpha = 1.0;
-      animId = requestAnimationFrame(render);
-    };
-
-    render();
-
-    const onMove = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      mouseRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    };
-    const onLeave = () => {
-      mouseRef.current = { x: -1000, y: -1000 };
-    };
-
-    canvas.addEventListener("mousemove", onMove);
-    canvas.addEventListener("mouseleave", onLeave);
-    window.addEventListener("resize", resize);
-
-    return () => {
-      cancelAnimationFrame(animId);
-      canvas.removeEventListener("mousemove", onMove);
-      canvas.removeEventListener("mouseleave", onLeave);
-      window.removeEventListener("resize", resize);
-    };
-  }, [palette, index]);
-
-  return (
-    <div className="group relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/15 bg-[#0a0a0f]/90 shadow-2xl transition-all duration-500 hover:border-white/35 hover:shadow-[0_0_35px_rgba(255,255,255,0.08)]">
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-6">
-        <div className="flex items-center justify-between">
-          <span className="rounded-full border border-white/20 bg-black/40 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-white/80 backdrop-blur-md">
-            {kind}
-          </span>
-          <span className="font-mono text-xs uppercase tracking-widest text-white/40">
-            Preview
-          </span>
-        </div>
-        <div className="flex items-end justify-between">
-          <span className="font-serif text-xl italic text-white/90">
-            {title}
-          </span>
-          <span className="font-mono text-4xl font-bold text-white/20 transition-colors group-hover:text-white/40">
-            {String(index + 1).padStart(2, "0")}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
+/** Hero and section navigation links */
 const navLinks = [
   { label: "Work", href: "#work" },
   { label: "About", href: "#about" },
@@ -475,6 +301,7 @@ export default function CustomConcept() {
   const mobile = useIsMobile();
   const reduced = useReducedMotionPref();
   const wrap = useRef<HTMLDivElement>(null);
+  const workRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: wrap, offset: ["start start", "end end"] });
   const sigOpacity = useTransform(scrollYProgress, [0, 0.38], [1, 0]);
   const sigY = useTransform(scrollYProgress, [0, 0.42], [0, -48]);
@@ -526,6 +353,7 @@ export default function CustomConcept() {
           mobile={mobile}
           reduced={reduced}
           scrollTarget={wrap}
+          workTarget={workRef}
           ready={isRevealed}
           onReady={handlePhotoReady}
         />
@@ -601,97 +429,46 @@ export default function CustomConcept() {
       </div>
 
       <main className="relative z-10">
-        {/* Selected work — interactive particle mosaic visual cards beside project content */}
-        <section id="work" className="px-[var(--gutter)] py-28">
+        {/* Selected work — 3D Void shader panels bloom out from portrait pixels opposite each project */}
+        <section id="work" ref={workRef} className="px-[var(--gutter)] py-28">
           <p className="mb-14 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(01) Selected work</p>
-          <div className="space-y-36 sm:space-y-48">
-            {site.projects.map((p, i) => {
-              const isEven = i % 2 === 0;
-              return (
-                <article
-                  key={p.slug}
-                  className="grid min-h-[75svh] items-center gap-10 lg:grid-cols-12 lg:gap-16"
+          <div className="space-y-20 sm:space-y-28">
+            {site.projects.map((p, i) => (
+              <article
+                key={p.slug}
+                data-project-index={i}
+                className={`flex min-h-[82svh] flex-col justify-center ${
+                  i % 2 === 0 ? "sm:items-start" : "sm:items-end sm:text-right"
+                }`}
+              >
+                <span className="font-mono text-sm text-white/50">
+                  {String(i + 1).padStart(2, "0")} / {p.kind} / {p.year}
+                </span>
+                <Reveal
+                  text={p.title}
+                  as="h2"
+                  className="mt-3 font-serif text-[clamp(2.8rem,8vw,7.2rem)] font-bold italic leading-[0.92] tracking-tight"
+                />
+                <p className="mt-6 max-w-md text-base leading-relaxed text-white/70">{p.blurb}</p>
+                <div className={`mt-6 flex flex-wrap gap-2 ${i % 2 ? "sm:justify-end" : ""}`}>
+                  {p.tags.map((t) => (
+                    <span
+                      key={t}
+                      className="rounded-full border border-white/20 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-wider backdrop-blur-sm"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+                <a
+                  href={p.href ?? "#"}
+                  data-cursor="view"
+                  className="mt-8 inline-block font-mono text-xs uppercase tracking-[0.3em] underline decoration-white/30 underline-offset-8 transition-colors hover:text-white hover:decoration-white"
                 >
-                  <div
-                    className={`flex flex-col justify-center ${
-                      isEven ? "lg:col-span-5" : "lg:col-span-7 lg:order-2"
-                    }`}
-                  >
-                    {isEven ? (
-                      <>
-                        <span className="font-mono text-sm text-white/50">
-                          {String(i + 1).padStart(2, "0")} / {p.kind} / {p.year}
-                        </span>
-                        <Reveal
-                          text={p.title}
-                          as="h2"
-                          className="mt-3 font-serif text-[clamp(2.8rem,7vw,6.5rem)] font-bold italic leading-[0.92] tracking-tight"
-                        />
-                        <p className="mt-6 max-w-md text-base leading-relaxed text-white/70">{p.blurb}</p>
-                        <div className="mt-6 flex flex-wrap gap-2">
-                          {p.tags.map((t) => (
-                            <span
-                              key={t}
-                              className="rounded-full border border-white/20 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-wider backdrop-blur-sm"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                        <a
-                          href={p.href ?? "#"}
-                          data-cursor="view"
-                          className="mt-8 inline-block font-mono text-xs uppercase tracking-[0.3em] underline decoration-white/30 underline-offset-8 transition-colors hover:text-white hover:decoration-white"
-                        >
-                          View case study →
-                        </a>
-                      </>
-                    ) : (
-                      <ProjectVisualCard palette={p.palette} title={p.title} kind={p.kind} index={i} />
-                    )}
-                  </div>
-
-                  <div
-                    className={`flex flex-col justify-center ${
-                      isEven ? "lg:col-span-7" : "lg:col-span-5 lg:order-1"
-                    }`}
-                  >
-                    {isEven ? (
-                      <ProjectVisualCard palette={p.palette} title={p.title} kind={p.kind} index={i} />
-                    ) : (
-                      <>
-                        <span className="font-mono text-sm text-white/50">
-                          {String(i + 1).padStart(2, "0")} / {p.kind} / {p.year}
-                        </span>
-                        <Reveal
-                          text={p.title}
-                          as="h2"
-                          className="mt-3 font-serif text-[clamp(2.8rem,7vw,6.5rem)] font-bold italic leading-[0.92] tracking-tight"
-                        />
-                        <p className="mt-6 max-w-md text-base leading-relaxed text-white/70">{p.blurb}</p>
-                        <div className="mt-6 flex flex-wrap gap-2">
-                          {p.tags.map((t) => (
-                            <span
-                              key={t}
-                              className="rounded-full border border-white/20 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-wider backdrop-blur-sm"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                        <a
-                          href={p.href ?? "#"}
-                          data-cursor="view"
-                          className="mt-8 inline-block font-mono text-xs uppercase tracking-[0.3em] underline decoration-white/30 underline-offset-8 transition-colors hover:text-white hover:decoration-white"
-                        >
-                          View case study →
-                        </a>
-                      </>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                  View case study →
+                </a>
+              </article>
+            ))}
           </div>
         </section>
 
