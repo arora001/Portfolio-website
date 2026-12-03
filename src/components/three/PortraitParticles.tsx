@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { site } from "@/content/site";
 import { snoise3 } from "./glsl";
+import { createProjectGraphic, type ProjectGraphicId, type ProjectGraphicRenderer } from "./projectGraphics";
 import { rng } from "./rng";
 
 /*
@@ -430,18 +431,20 @@ const panelFrag = /* glsl */ `
 uniform float uTime;
 uniform float uIntro;
 uniform float uEmerge;
+uniform float uHasTex;
+uniform sampler2D uTex;
 uniform vec3 uA;
 uniform vec3 uB;
 varying vec2 vUv;
 varying float vViewDist;
 ${snoise3}
 
-// Evaluate box SDF, glowing border, and interior mask for a single chromatic channel UV.
-vec3 evalChromaLayer(vec2 uv) {
-  vec2 q = abs(uv - 0.5) - 0.5;
-  float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+// Evaluate rounded/box SDF, glowing border, and interior mask for a single chromatic channel UV.
+vec3 evalChromaLayer(vec2 uv, float corner) {
+  vec2 q = abs(uv - 0.5) - (0.5 - corner);
+  float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
   float inside = 1.0 - smoothstep(-0.003, 0.003, dist);
-  float quadEdgeFade = 1.0 - smoothstep(0.03, 0.075, max(q.x, q.y));
+  float quadEdgeFade = 1.0 - smoothstep(0.03, 0.075, max(q.x, q.y) - corner);
   float border = exp(-abs(dist) * 200.0) * 0.9 + (1.0 - smoothstep(0.0, 0.011, abs(dist))) * 0.95;
   float halo = exp(-max(dist, 0.0) * 55.0) * 0.24 * quadEdgeFade;
   return vec3(inside, border, halo);
@@ -452,25 +455,49 @@ void main() {
   vec2 pUv = (vUv - 0.5) * 1.16 + 0.5;
 
   // Chromatic aberration and rim flare grow cleanly as the tiny portrait pixel becomes a floating panel.
-  float ca = mix(0.002, 0.012, uEmerge);
+  float ca = mix(0.002, uHasTex > 0.5 ? 0.004 : 0.012, uEmerge);
   float rimGain = mix(0.35, 1.0, uEmerge);
+  float corner = mix(0.0, 0.022, smoothstep(0.25, 0.9, uEmerge)) * uHasTex;
   vec2 shift = vec2(ca, ca * 0.85);
 
-  vec3 lR = evalChromaLayer(pUv + shift);
-  vec3 lG = evalChromaLayer(pUv);
-  vec3 lB = evalChromaLayer(pUv - shift);
+  vec3 lR = evalChromaLayer(pUv + shift, corner);
+  vec3 lG = evalChromaLayer(pUv, corner);
+  vec3 lB = evalChromaLayer(pUv - shift, corner);
 
   float nR = snoise(vec3((pUv + shift * 0.5) * 2.2, uTime * 0.15));
   float nG = snoise(vec3(pUv * 2.2, uTime * 0.15));
   float nB = snoise(vec3((pUv - shift * 0.5) * 2.2, uTime * 0.15));
 
-  float r = mix(uA.r, uB.r, smoothstep(-0.6, 0.8, nR + pUv.y - 0.5)) * lR.x * 0.85 + (lR.y + lR.z) * rimGain;
-  float g = mix(uA.g, uB.g, smoothstep(-0.6, 0.8, nG + pUv.y - 0.5)) * lG.x * 0.85 + (lG.y + lG.z) * rimGain;
-  float b = mix(uA.b, uB.b, smoothstep(-0.6, 0.8, nB + pUv.y - 0.5)) * lB.x * 0.85 + (lB.y + lB.z) * rimGain;
+  float seedR = mix(uA.r, uB.r, smoothstep(-0.6, 0.8, nR + pUv.y - 0.5)) * 0.85;
+  float seedG = mix(uA.g, uB.g, smoothstep(-0.6, 0.8, nG + pUv.y - 0.5)) * 0.85;
+  float seedB = mix(uA.b, uB.b, smoothstep(-0.6, 0.8, nB + pUv.y - 0.5)) * 0.85;
+
+  float r;
+  float g;
+  float b;
+  float contentMix = uHasTex > 0.5 ? smoothstep(0.14, 0.62, uEmerge) : 0.0;
+
+  if (uHasTex > 0.5) {
+    float texCa = mix(0.01, 0.0005, smoothstep(0.35, 0.95, uEmerge));
+    vec2 texShift = vec2(texCa, texCa * 0.65);
+    float tR = texture2D(uTex, clamp(pUv + texShift, 0.0, 1.0)).r;
+    float tG = texture2D(uTex, clamp(pUv, 0.0, 1.0)).g;
+    float tB = texture2D(uTex, clamp(pUv - texShift, 0.0, 1.0)).b;
+    float rimScale = mix(1.0, 0.5, contentMix);
+
+    r = mix(seedR, tR, contentMix) * lR.x + (lR.y + lR.z) * rimGain * rimScale;
+    g = mix(seedG, tG, contentMix) * lG.x + (lG.y + lG.z) * rimGain * rimScale;
+    b = mix(seedB, tB, contentMix) * lB.x + (lB.y + lB.z) * rimGain * rimScale;
+  } else {
+    r = seedR * lR.x + (lR.y + lR.z) * rimGain;
+    g = seedG * lG.x + (lG.y + lG.z) * rimGain;
+    b = seedB * lB.x + (lB.y + lB.z) * rimGain;
+  }
 
   float bodyMask = max(lG.x, max(lR.x, lB.x) * 0.55);
   float rimAlpha = clamp(max(max(lR.y + lR.z, lG.y + lG.z), lB.y + lB.z) * rimGain, 0.0, 1.0);
-  float baseAlpha = max(bodyMask * mix(0.88, 0.96, uEmerge), rimAlpha);
+  float bodyAlpha = mix(0.88, uHasTex > 0.5 ? 0.985 : 0.96, uEmerge);
+  float baseAlpha = max(bodyMask * bodyAlpha, rimAlpha * mix(1.0, 0.65, contentMix));
 
   float introFade = smoothstep(0.15, 0.95, uIntro);
   float distFade = 1.0 - smoothstep(14.0, 32.0, vViewDist);
@@ -483,6 +510,7 @@ void main() {
 function ProjectPanel({
   index,
   colors,
+  graphicId,
   seedPos,
   cellSize,
   mobile,
@@ -491,6 +519,7 @@ function ProjectPanel({
 }: {
   index: number;
   colors: [string, string];
+  graphicId?: ProjectGraphicId;
   seedPos: [number, number, number];
   cellSize: number;
   mobile: boolean;
@@ -500,17 +529,72 @@ function ProjectPanel({
   const meshRef = useRef<THREE.Mesh>(null);
   const matRef = useRef<THREE.ShaderMaterial>(null);
   const emergeSmooth = useRef(0);
+  const playTimeRef = useRef(0);
+  const graphicRef = useRef<{
+    renderer: ProjectGraphicRenderer;
+    ctx: CanvasRenderingContext2D;
+    tex: THREE.CanvasTexture;
+  } | null>(null);
+
+  const fallbackTex = useMemo(() => {
+    const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  }, []);
+
+  useEffect(() => () => fallbackTex.dispose(), [fallbackTex]);
+
   const uniforms = useMemo(
     () => ({
       uTime: { value: index * 10 },
       uIntro: { value: 0 },
       uEmerge: { value: 0 },
+      uHasTex: { value: 0 },
+      uTex: { value: fallbackTex as THREE.Texture },
       uA: { value: new THREE.Color(colors[0]) },
       uB: { value: new THREE.Color(colors[1]) },
     }),
-    [colors, index],
+    [colors, index, fallbackTex],
   );
 
+  useEffect(() => {
+    const mat = matRef.current;
+    if (!graphicId || !mat) return;
+
+    const renderer = createProjectGraphic(graphicId, mobile);
+    if (!renderer) return;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = renderer.width;
+    canvas.height = renderer.height;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return;
+
+    renderer.render(ctx, 0, reduced);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+
+    mat.uniforms.uTex.value = tex;
+    mat.uniforms.uHasTex.value = 1;
+    playTimeRef.current = 0;
+    graphicRef.current = { renderer, ctx, tex };
+
+    return () => {
+      graphicRef.current = null;
+      mat.uniforms.uHasTex.value = 0;
+      mat.uniforms.uTex.value = fallbackTex;
+      tex.dispose();
+      renderer.dispose?.();
+    };
+  }, [graphicId, mobile, reduced, fallbackTex]);
+
+  const hasGraphic = Boolean(graphicId);
+  const panelW = hasGraphic ? 3.24 : 2.95;
+  const panelH = hasGraphic ? 1.8225 : 2.05;
   const side = index % 2 === 0 ? 1 : -1;
   const targetZ = FIRST_PANEL_Z - index * PANEL_STEP_Z;
 
@@ -531,15 +615,42 @@ function ProjectPanel({
     const easedE = e * e * (3 - 2 * e);
     mat.uniforms.uEmerge.value = easedE;
 
+    // Advance coded motion-graphic canvas texture only while emerged & near the camera
+    const gState = graphicRef.current;
+    if (gState) {
+      if (easedE < 0.04) {
+        if (playTimeRef.current !== 0) {
+          playTimeRef.current = 0;
+          gState.renderer.render(gState.ctx, 0, reduced);
+          gState.tex.needsUpdate = true;
+        }
+      } else if (!reduced && Math.abs(state.camera.position.z - targetZ) < 18) {
+        playTimeRef.current = (playTimeRef.current + Math.min(dt, 0.05)) % gState.renderer.duration;
+        gState.renderer.render(gState.ctx, playTimeRef.current, false);
+        gState.tex.needsUpdate = true;
+      }
+    }
+
     // Tiny pixel-sized starting frame embedded in the user's portrait
     const seedX = seedPos[0] * sync.fit;
     const seedY = seedPos[1] * sync.fit + sync.portraitY;
     const seedZ = seedPos[2] * sync.fit + 0.04;
     const seedScale = Math.max((cellSize * sync.fit * 2.1) / 2.54, 0.02);
 
-    // Void-style 3D station opposite the alternating text column
-    const fullScale = mobile ? 0.65 : 1.0;
-    const endX = side * (mobile ? 0.65 : 1.55);
+    // Void-style 3D station opposite the alternating text column (stays within viewport bounds)
+    const aspect = state.size.width / Math.max(state.size.height, 1);
+    const halfHAtPanel = VIEW_DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const halfWAtPanel = halfHAtPanel * aspect;
+    const fullScale = mobile
+      ? Math.min(0.65, (halfWAtPanel * 1.65) / panelW)
+      : hasGraphic
+        ? Math.min(1.0, (halfWAtPanel * 0.96) / (panelW * 0.5))
+        : 1.0;
+    const endX =
+      side *
+      (mobile
+        ? Math.min(0.45, halfWAtPanel * 0.22)
+        : Math.min(1.52, Math.max(0.6, halfWAtPanel - panelW * fullScale * 0.48)));
     const endY = Math.sin(state.clock.elapsedTime * 0.6 + index) * 0.14;
 
     // Arc gently outward as it peels off from the portrait into the corridor
@@ -566,7 +677,7 @@ function ProjectPanel({
       scale={0.02}
       position={[seedPos[0], seedPos[1] + (mobile ? 0.5 : 0.35), seedPos[2] + 0.04]}
     >
-      <planeGeometry args={[2.95, 2.05]} />
+      <planeGeometry key={`${panelW}-${panelH}`} args={[panelW, panelH]} />
       <shaderMaterial
         ref={matRef}
         vertexShader={panelVert}
@@ -801,6 +912,7 @@ export default function PortraitParticles({
               key={p.slug}
               index={i}
               colors={p.palette}
+              graphicId={p.graphic}
               seedPos={built.pixelSeeds[i] ?? [0, 0, 0.04]}
               cellSize={built.cellSize}
               mobile={mobile}

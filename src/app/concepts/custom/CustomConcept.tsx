@@ -6,6 +6,7 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import { site } from "@/content/site";
 import Reveal from "@/components/Reveal";
 import { useIsMobile, useReducedMotionPref } from "@/hooks/useMedia";
+import FreelanceClientsSection from "@/components/three/FreelanceClientsSection";
 
 const PortraitParticles = dynamic(() => import("@/components/three/PortraitParticles"), { ssr: false });
 
@@ -292,6 +293,7 @@ function Signature({ ready, reduced, mobile }: { ready: boolean; reduced: boolea
 /** Hero and section navigation links */
 const navLinks = [
   { label: "Work", href: "#work" },
+  { label: "Clients", href: "#clients" },
   { label: "About", href: "#about" },
   { label: "Path", href: "#path" },
   { label: "Contact", href: "#contact" },
@@ -460,22 +462,33 @@ export default function CustomConcept() {
                     </span>
                   ))}
                 </div>
-                <a
-                  href={p.href ?? "#"}
-                  data-cursor="view"
-                  className="mt-8 inline-block font-mono text-xs uppercase tracking-[0.3em] underline decoration-white/30 underline-offset-8 transition-colors hover:text-white hover:decoration-white"
-                >
-                  View case study →
-                </a>
+                {p.href ? (
+                  <a
+                    href={p.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-cursor="view"
+                    className="mt-8 inline-block font-mono text-xs uppercase tracking-[0.3em] underline decoration-white/30 underline-offset-8 transition-colors hover:text-white hover:decoration-white"
+                  >
+                    View case study →
+                  </a>
+                ) : (
+                  <span className="mt-8 inline-block font-mono text-[11px] uppercase tracking-[0.28em] text-cyan/80">
+                    Coded 60s motion panel · live in stage
+                  </span>
+                )}
               </article>
             ))}
           </div>
         </section>
 
+        {/* Freelance Clients — 3D Shiny Chrome Sphere + Revolving & Rotating Indexed Mockup Squares */}
+        <FreelanceClientsSection />
+
         {/* About */}
-        <section id="about" className="flex min-h-[90svh] items-center px-[var(--gutter)] py-32">
+        <section id="about" className="flex min-h-[85svh] items-center px-[var(--gutter)] py-28 sm:py-32">
           <div className="max-w-4xl">
-            <p className="mb-10 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(02) About</p>
+            <p className="mb-10 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(03) About</p>
             <Reveal
               text={site.about[0]}
               as="p"
@@ -491,43 +504,111 @@ export default function CustomConcept() {
           </div>
         </section>
 
-        {/* Path: Experience & Skills */}
-        <section id="path" className="px-[var(--gutter)] py-32">
-          <p className="mb-10 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(03) Path</p>
-          <div className="grid gap-16 lg:grid-cols-[1.4fr_1fr]">
-            <ol className="divide-y divide-white/10 border-y border-white/10 backdrop-blur-[2px]">
-              {site.experience.map((r) => (
-                <li key={r.org} className="grid gap-2 py-8 sm:grid-cols-[160px_1fr]">
-                  <span className="font-mono text-xs text-white/50">{r.period}</span>
-                  <div>
-                    <h3 className="text-2xl font-semibold">
-                      {r.title} <span className="font-serif italic text-white/60">at {r.org}</span>
-                    </h3>
-                    <p className="mt-2 text-white/60">{r.summary}</p>
+        {/* Path: Experience, Education, Skills & Research Builds */}
+        <section id="path" className="px-[var(--gutter)] py-28 sm:py-32">
+          <p className="mb-10 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(04) Path</p>
+          <div className="grid gap-16 lg:grid-cols-[1.35fr_1fr]">
+            <div className="space-y-16">
+              <div>
+                <h3 className="mb-5 font-mono text-[11px] uppercase tracking-[0.3em] text-white/45">
+                  Experience &amp; Leadership
+                </h3>
+                <ol className="divide-y divide-white/10 border-y border-white/10 backdrop-blur-[2px]">
+                  {site.experience.map((r) => (
+                    <li key={`${r.org}-${r.title}`} className="grid gap-2 py-7 sm:grid-cols-[150px_1fr]">
+                      <span className="font-mono text-xs text-white/50">{r.period}</span>
+                      <div>
+                        <h4 className="text-xl font-semibold sm:text-2xl">
+                          {r.title} <span className="font-serif italic text-white/60">at {r.org}</span>
+                        </h4>
+                        <p className="mt-2 text-sm leading-relaxed text-white/65 sm:text-base">{r.summary}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div>
+                <h3 className="mb-5 font-mono text-[11px] uppercase tracking-[0.3em] text-white/45">
+                  Education
+                </h3>
+                <ol className="divide-y divide-white/10 border-y border-white/10 backdrop-blur-[2px]">
+                  {site.education.map((ed) => (
+                    <li key={ed.school} className="grid gap-2 py-7 sm:grid-cols-[150px_1fr]">
+                      <span className="font-mono text-xs text-white/50">{ed.period}</span>
+                      <div>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <h4 className="text-xl font-semibold sm:text-2xl">{ed.school}</h4>
+                          <span className="rounded-full border border-cyan/35 bg-cyan/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-cyan">
+                            {ed.score}
+                          </span>
+                        </div>
+                        <p className="mt-1 font-serif text-lg italic text-white/75">{ed.degree}</p>
+                        <p className="mt-2 text-sm leading-relaxed text-white/60">{ed.focus}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+
+            <div className="space-y-12">
+              <div className="grid grid-cols-2 gap-8">
+                {Object.entries(site.skills).map(([group, items]) => (
+                  <div key={group}>
+                    <h4 className="mb-3 font-mono text-[11px] uppercase tracking-[0.3em] text-white/50">{group}</h4>
+                    <ul className="space-y-1.5">
+                      {items.map((s) => (
+                        <li key={s} className="text-base text-white/90 sm:text-lg">
+                          {s}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                </li>
-              ))}
-            </ol>
-            <div className="grid grid-cols-2 gap-8">
-              {Object.entries(site.skills).map(([group, items]) => (
-                <div key={group}>
-                  <h4 className="mb-3 font-mono text-[11px] uppercase tracking-[0.3em] text-white/50">{group}</h4>
-                  <ul className="space-y-1">
-                    {items.map((s) => (
-                      <li key={s} className="text-lg">
-                        {s}
-                      </li>
-                    ))}
-                  </ul>
+                ))}
+              </div>
+
+              <div className="border-t border-white/10 pt-8">
+                <h4 className="mb-4 font-mono text-[11px] uppercase tracking-[0.3em] text-white/50">
+                  Additional ML Research Builds
+                </h4>
+                <div className="space-y-4">
+                  {site.researchProjects.map((rp) => (
+                    <div
+                      key={rp.title}
+                      className="rounded-xl border border-white/10 bg-white/[0.025] p-4 backdrop-blur-sm"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-white/45">
+                        <span>{rp.org}</span>
+                        <span>{rp.period}</span>
+                      </div>
+                      <p className="mt-1.5 text-base font-semibold text-white">{rp.title}</p>
+                      <p className="mt-1.5 text-xs leading-relaxed text-white/60">{rp.summary}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
+
+              <div className="border-t border-white/10 pt-8">
+                <h4 className="mb-3 font-mono text-[11px] uppercase tracking-[0.3em] text-white/50">
+                  Honors &amp; Competitions
+                </h4>
+                <ul className="space-y-2 text-sm text-white/75">
+                  {site.achievements.map((a) => (
+                    <li key={a} className="flex items-start gap-2.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan" />
+                      <span>{a}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </div>
         </section>
 
         {/* Contact */}
-        <section id="contact" className="flex min-h-[90svh] flex-col justify-center px-[var(--gutter)] pb-24">
-          <p className="mb-6 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(04) Contact</p>
+        <section id="contact" className="flex min-h-[85svh] flex-col justify-center px-[var(--gutter)] pb-24">
+          <p className="mb-6 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(05) Contact</p>
           <h2 className="text-[clamp(3.5rem,13vw,12rem)] leading-[0.85] tracking-tight">
             <Reveal text="Let's make" by="word" className="block font-bold" />
             <Reveal text="something." by="word" delay={0.15} className="block font-serif italic" />
@@ -546,9 +627,9 @@ export default function CustomConcept() {
                   href={s.href}
                   target="_blank"
                   rel="noreferrer"
-                  className="opacity-60 transition-opacity hover:opacity-100"
+                  className="opacity-65 transition-opacity hover:opacity-100"
                 >
-                  {s.label} ↗
+                  {s.label} ({s.handle}) ↗
                 </a>
               </li>
             ))}

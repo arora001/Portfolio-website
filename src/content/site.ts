@@ -1,3 +1,5 @@
+import type { ProjectGraphicId } from "@/components/three/projectGraphics/types";
+
 // Single source of truth for all site content.
 // Everything below is PLACEHOLDER — swap in your real details here and every
 // concept page updates automatically.
@@ -12,6 +14,8 @@ export type Project = {
   href?: string;
   /** Two hex colours used for gradients / 3D panels in the concepts. */
   palette: [string, string];
+  /** Optional coded motion-graphic animation rendered onto the 3D project panel. */
+  graphic?: ProjectGraphicId;
 };
 
 export type Role = {
@@ -21,6 +25,32 @@ export type Role = {
   summary: string;
 };
 
+export type Education = {
+  school: string;
+  degree: string;
+  period: string;
+  score: string;
+  focus: string;
+};
+
+export type FreelanceClientId = "tabletalk" | "foundher" | "amrutam";
+
+export type FreelanceClient = {
+  id: FreelanceClientId;
+  index: string;
+  name: string;
+  category: string;
+  location: string;
+  year: string;
+  headline: string;
+  tagline: string;
+  summary: string;
+  deliverables: string[];
+  metrics: string[];
+  /** [primary, accent, paper, ink] */
+  palette: [string, string, string, string];
+};
+
 export type Social = { label: string; href: string; handle: string };
 
 export const site = {
@@ -28,9 +58,9 @@ export const site = {
   firstName: "Arsh",
   lastName: "Arora",
   initials: "AA",
-  role: "Developer · Designer · Data tinkerer · Engineer",
-  tagline: "I build things that live somewhere between code, pixels, feelings and data.",
-  location: "Somewhere, Earth",
+  role: "Full-Stack Engineer · AI Systems · Designer",
+  tagline: "Building reliable full-stack systems, practical AI agents, and playful interactive interfaces.",
+  location: "Mohali · Chandigarh Tricity, India",
   availability: "Open to new projects if they are cool, no negotiations",
   email: "arora.arsh2006@gmail.com",
 
@@ -59,82 +89,172 @@ export const site = {
   ],
 
   about: [
-    "Placeholder bio. Two or three sentences about who you are, what you care about and the kind of problems you like chewing on.",
-    "A second paragraph for the human bit — what you do when you're not shipping, what you're learning right now, what gets you out of bed.",
+    "Computer Science & Artificial Intelligence undergraduate at Plaksha University (2023–2027), building multi-tenant software systems, reliable concurrency-safe backends, and practical AI tooling.",
+    "Across internships at Nexity Consulting and Wyndfit (DinkUp), I've shipped ERP & payroll architectures for 10,000+ employees, race-condition-free sports booking platforms, and brand-first freelance websites for local founders.",
   ],
 
   projects: [
     {
-      slug: "project-one",
-      title: "Project One",
+      slug: "amanda",
+      title: "AMANDA",
       kind: "dev",
       year: "2026",
-      blurb: "A full-stack product you shipped. One line on the problem, one on the outcome.",
-      tags: ["Next.js", "Postgres", "Realtime"],
+      blurb:
+        "Chat-first AI HRMS for 5–20 person tech teams running on a founder's own API key (zero inference markup). Combines a provider-agnostic LLM adapter, schema-validated tool layer, deterministic rules engine, human approval flow, and audit logging.",
+      tags: ["LLM Agents", "Tool Calling", "Multi-Tenant SaaS"],
       palette: ["#7c5cff", "#00e0ff"],
+      graphic: "amanda",
     },
     {
-      slug: "project-two",
-      title: "Project Two",
-      kind: "data",
+      slug: "dinkup",
+      title: "DinkUp",
+      kind: "dev",
       year: "2026",
-      blurb: "An ML / data project. What you modelled, what you learned, the number that moved.",
-      tags: ["Python", "PyTorch", "Viz"],
-      palette: ["#ff4d6d", "#ffb347"],
-    },
-    {
-      slug: "project-three",
-      title: "Project Three",
-      kind: "design",
-      year: "2025",
-      blurb: "A design / UX case study. The messy before, the clear after.",
-      tags: ["Figma", "Motion", "Research"],
-      palette: ["#c6ff3a", "#00c48c"],
-    },
-    {
-      slug: "project-four",
-      title: "Project Four",
-      kind: "writing",
-      year: "2025",
-      blurb: "A piece of writing, talk or open-source thing people actually used.",
-      tags: ["Open source", "Talk", "Blog"],
-      palette: ["#ff7ae0", "#5a8cff"],
+      blurb:
+        "Hyperlocal pickleball court-booking platform for the Chandigarh tricity built at Wyndfit. Backed by atomic double-booking-proof PostgreSQL reservations, time-boxed holds, live WebSocket availability, open seat claims, and idempotent payment webhooks.",
+      tags: ["NestJS", "PostgreSQL", "Redis · WebSockets"],
+      palette: ["#b7f034", "#00c48c"],
+      graphic: "dinkup",
     },
   ] as Project[],
 
+  freelanceClients: [
+    {
+      id: "tabletalk",
+      index: "01",
+      name: "TableTalk",
+      category: "Nightlife · Guest-List Experience",
+      location: "Chandigarh Tricity",
+      year: "2026",
+      headline: "ARE YOU IN LOVE? — no, but I'm on the guest list.",
+      tagline: "Parties across the tricity — curated tables, instant drops, zero awkwardness.",
+      summary:
+        "High-contrast crimson editorial mockup featuring tactile 'ADMIT ONE' perforated QR tickets (Drop 01), rotating stamp seals, and tilted TT 400 party film strips showcasing flagship tricity nights.",
+      deliverables: ["Editorial Landing Mockup", "ADMIT ONE QR Ticket UI", "Custom Motion & Film Strip"],
+      metrics: ["1,000+ party lovers", "13.7K IG community", "DROP 01 · Tricity"],
+      palette: ["#B3140E", "#FFD447", "#FFF3E3", "#1A0606"],
+    },
+    {
+      id: "foundher",
+      index: "02",
+      name: "FoundHer",
+      category: "Community · Women's Social Club",
+      location: "Chandigarh",
+      year: "2026",
+      headline: "We found her. Now, it's your turn.",
+      tagline: "Chandigarh's girl-gang club — dance workshops, clay dates & café meetups.",
+      summary:
+        "Tactile lilac-and-cream scrapbook landing experience built around 'Come alone, leave with your girl gang' — pairing taped Polaroids, a 6-piece 'missing piece' jigsaw grid, twinkling 4-point sparkles, and 'HELLO my name is her' sticker badges.",
+      deliverables: ["Scrapbook Brand Mockup", "Interactive Polaroid Grid", "Community Funnel & Copy"],
+      metrics: ["Dance workshops", "Clay date crews", "Café meetups"],
+      palette: ["#CDB4F0", "#FF7A6B", "#FFF7EC", "#4A1F3D"],
+    },
+    {
+      id: "amrutam",
+      index: "03",
+      name: "Amrutam Sanrakshan",
+      category: "CleanTech · Groundwater Engineering",
+      location: "Sector 125, Mohali",
+      year: "2026",
+      headline: "Surplus canal water, sent underground.",
+      tagline: "9-page interactive redesign prototype with hydrological calculators & strata visuals.",
+      summary:
+        "Complete 9-page clickable web prototype for a Mohali rainwater & canal recharge engineering firm — spotlighting the Head Rajwaha Punjab Govt. project (22 crore litres/year), DCWR & IRRMS modular shafts, a live Rooftop Recharge Calculator, and before/after site views.",
+      deliverables: ["9-Page Web Prototype", "Rooftop Recharge Calculator", "DCWR / IRRMS Diagrams"],
+      metrics: ["22 Crore L / year", "2,20,464 m³ recharged", "SCO 28, Mohali"],
+      palette: ["#2E7D32", "#A9CFEA", "#EEF3F5", "#0F2C4C"],
+    },
+  ] satisfies FreelanceClient[],
+
+  education: [
+    {
+      school: "Plaksha University, Mohali",
+      degree: "B.Tech, Computer Science & Artificial Intelligence",
+      period: "2023 — 2027",
+      score: "CGPA 7.73 / 10",
+      focus: "Founding Member @ GeekRoom Plaksha, Core Member @ GDSC Plaksha, Distributed Systems & Applied ML.",
+    },
+    {
+      school: "Bhavan Vidyalaya, Chandigarh",
+      degree: "Class XII · CBSE",
+      period: "2023",
+      score: "90.4%",
+      focus: "Senior Secondary Science & Mathematics.",
+    },
+    {
+      school: "Manav Mangal Smart School, Mohali",
+      degree: "Class X · CBSE",
+      period: "2021",
+      score: "90.6%",
+      focus: "Secondary Foundation.",
+    },
+  ] satisfies Education[],
+
   experience: [
     {
-      org: "Company A",
-      title: "Role title",
-      period: "2025 — Now",
-      summary: "What you own, what you shipped, the impact in one line.",
+      org: "Nexity Consulting",
+      title: "Software Intern",
+      period: "Jun — Jul 2026",
+      summary:
+        "Designed and implemented end-to-end HRMS & payroll ERP modules (NestJS, Next.js, Prisma, PostgreSQL, Docker) spanning 10+ modules and 50+ REST APIs for 10,000+ employees — including fine-grained RBAC, PF/ESI/TDS payroll formulas, biometric shifts, and AI PDF policy extraction.",
     },
     {
-      org: "Company B",
-      title: "Role title",
-      period: "2023 — 2025",
-      summary: "What you own, what you shipped, the impact in one line.",
+      org: "Wyndfit (DinkUp)",
+      title: "Software Engineer",
+      period: "Jan — Jun 2026",
+      summary:
+        "Built DinkUp's concurrency-safe pickleball court booking architecture (NestJS, Prisma, PostgreSQL, Redis, BullMQ) featuring atomic slot locks, time-boxed payment holds, real-time WebSocket availability, seat claims, transactional outbox jobs, and idempotent payment webhooks.",
     },
     {
-      org: "University",
-      title: "Degree, Major",
-      period: "2019 — 2023",
-      summary: "Focus areas, a standout project or award.",
+      org: "GeekRoom Plaksha",
+      title: "Founding Member & Lead Designer",
+      period: "Sep 2024 — Aug 2025",
+      summary:
+        "Led visual design and promotions for flagship campus tech workshops, organized the Gear Up hands-on robotics workshop, and contributed to Plaksha Pang Pang.",
+    },
+    {
+      org: "GDSC Plaksha",
+      title: "Core Member · Events & Design",
+      period: "Sep 2023 — May 2024",
+      summary:
+        "Co-organized Hack Plaksha '24 competitive programming event and designed campaign assets for Frontend and Flutter workshops.",
     },
   ] satisfies Role[],
 
+  researchProjects: [
+    {
+      org: "Quantitative ML",
+      title: "Limit Order Book Price Movement Forecasting",
+      period: "Jan — Jul 2026",
+      summary:
+        "Causal high-frequency LOB direction model combining DeepLOB-style CNN + LSTM + Attention (PyTorch), Optuna hyperparameter search, HMM regime conditioning, walk-forward CV, and slippage-aware strategy backtesting.",
+    },
+    {
+      org: "Applied Time-Series",
+      title: "Energy Demand Forecasting with Real-Time News Signals",
+      period: "Jan — May 2025",
+      summary:
+        "Day-ahead multi-step electricity load predictor built with a causal PyTorch Transformer fusing NOAA meteorological telemetry and FinBERT sentiment embeddings.",
+    },
+  ] satisfies Role[],
+
+  achievements: [
+    "2nd Rank · Code Clash, GeeksforGeeks Chapter @ Plaksha",
+    "2nd Rank · National Abacus Competition (CHALLENGERS)",
+    "1st Position · District-Level U-14 Chess Championship, Mohali",
+  ],
+
   skills: {
-    Build: ["TypeScript", "React", "Next.js", "Node", "Python", "SQL"],
-    Design: ["Figma", "Motion", "Design systems", "Prototyping"],
-    Data: ["PyTorch", "Pandas", "LLMs", "Visualisation"],
-    Tools: ["Git", "Docker", "Three.js", "Vercel"],
+    Languages: ["Python", "TypeScript", "JavaScript", "C++", "SQL"],
+    "Backend & Web": ["NestJS", "Next.js", "Node.js", "React", "Prisma", "PostgreSQL", "Redis", "REST APIs", "RBAC"],
+    "ML & AI": ["PyTorch", "TensorFlow", "Transformers", "LLM Agents", "XGBoost", "Scikit-learn", "PPO · HMMs"],
+    "Systems & Tools": ["Docker", "Linux", "Git", "CI/CD", "System Design", "Three.js"],
   } as Record<string, string[]>,
 
   socials: [
-    { label: "GitHub", href: "https://github.com/", handle: "@yourhandle" },
-    { label: "LinkedIn", href: "https://linkedin.com/", handle: "/in/yourname" },
-    { label: "X / Twitter", href: "https://x.com/", handle: "@yourhandle" },
-    { label: "Read.cv", href: "https://read.cv/", handle: "yourname" },
+    { label: "GitHub", href: "https://github.com/arora001", handle: "@arora001" },
+    { label: "LinkedIn", href: "https://www.linkedin.com/in/arsh-arora2006", handle: "/in/arsh-arora2006" },
+    { label: "X / Twitter", href: "https://x.com/Arora_Arsh2006", handle: "@Arora_Arsh2006" },
   ] satisfies Social[],
 };
 
