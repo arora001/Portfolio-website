@@ -9,6 +9,7 @@ import { useIsMobile, useReducedMotionPref } from "@/hooks/useMedia";
 import FreelanceClientsSection from "@/components/three/FreelanceClientsSection";
 
 const PortraitParticles = dynamic(() => import("@/components/three/PortraitParticles"), { ssr: false });
+const WireframeScene = dynamic(() => import("@/components/three/WireframeScene"), { ssr: false });
 
 /*
  * ════════════════════════════════════════════════════════════════════════════
@@ -430,7 +431,8 @@ export default function CustomConcept() {
         </div>
       </div>
 
-      <main className="relative z-10">
+      <main className="relative">
+        <div className="relative z-10">
         {/* Selected work — 3D Void shader panels bloom out from portrait pixels opposite each project */}
         <section id="work" ref={workRef} className="px-[var(--gutter)] py-28">
           <p className="mb-14 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(01) Selected work</p>
@@ -605,35 +607,45 @@ export default function CustomConcept() {
             </div>
           </div>
         </section>
+        </div>
 
-        {/* Contact */}
-        <section id="contact" className="flex min-h-[85svh] flex-col justify-center px-[var(--gutter)] pb-24">
-          <p className="mb-6 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan">(05) Contact</p>
-          <h2 className="text-[clamp(3.5rem,13vw,12rem)] leading-[0.85] tracking-tight">
-            <Reveal text="Let's make" by="word" className="block font-bold" />
-            <Reveal text="something." by="word" delay={0.15} className="block font-serif italic" />
-          </h2>
-          <a
-            href={`mailto:${site.email}`}
-            data-cursor="say hi"
-            className="mt-12 inline-block w-fit border-b border-white/40 pb-2 text-2xl transition-colors hover:border-white sm:text-4xl"
-          >
-            {site.email}
-          </a>
-          <ul className="mt-16 flex flex-wrap gap-x-10 gap-y-4 font-mono text-xs uppercase tracking-[0.25em]">
-            {site.socials.map((s) => (
-              <li key={s.label}>
+        {/* Contact — elevated above the fixed header so the hot red section wipes cleanly across the top */}
+        <section id="contact" className="relative z-[55] flex min-h-[100svh] flex-col justify-between overflow-hidden bg-hot text-black">
+          <div className="pointer-events-none absolute -right-20 top-0 h-full w-[60%] opacity-90 mix-blend-multiply">
+            <WireframeScene shape="ico" color="#000000" mobile={mobile} reduced={reduced} />
+          </div>
+          <div className="relative p-4 py-16 lg:p-10 lg:py-24">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em]">[05] — Contact</p>
+            <h2 className="mt-6 font-display text-[22vw] uppercase leading-[0.8] sm:text-[16vw]">
+              Say
+              <br />
+              Hello
+            </h2>
+            <a
+              href={`mailto:${site.email}`}
+              data-cursor="email"
+              className="mt-10 inline-block border-2 border-black bg-black px-6 py-4 font-mono text-sm uppercase text-hot shadow-[8px_8px_0_0_#000] transition-transform hover:-translate-y-1"
+            >
+              {site.email} →
+            </a>
+            <div className="mt-12 grid grid-cols-2 border-2 border-black sm:grid-cols-4">
+              {site.socials.map((s) => (
                 <a
+                  key={s.label}
                   href={s.href}
                   target="_blank"
                   rel="noreferrer"
-                  className="opacity-65 transition-opacity hover:opacity-100"
+                  className="border-black p-4 font-mono text-xs uppercase transition-colors odd:border-r-2 hover:bg-black hover:text-hot sm:border-r-2 sm:last:border-r-0 [&:nth-child(-n+2)]:border-b-2 sm:[&:nth-child(-n+2)]:border-b-0"
                 >
-                  {s.label} ({s.handle}) ↗
+                  {s.label} ↗<span className="block opacity-60">{s.handle}</span>
                 </a>
-              </li>
-            ))}
-          </ul>
+              ))}
+            </div>
+          </div>
+          <footer className="relative flex justify-between border-t-2 border-black px-4 py-3 pb-20 font-mono text-[11px] uppercase">
+            <span>© {site.name}</span>
+            <span>Built with Next.js / R3F</span>
+          </footer>
         </section>
       </main>
     </div>
